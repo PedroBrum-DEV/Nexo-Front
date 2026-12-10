@@ -14,7 +14,7 @@ import { profileKey, sessionsKey, workspaceKey } from './keys';
 //  - Com API (EXPO_PUBLIC_API_URL): POST /api/auth/register e /api/auth/login devolvem { token, user }.
 //  - Demonstração (sem API): as contas ficam neste aparelho, só para testar as telas.
 //    NÃO é segurança de verdade: em produção a senha é verificada no servidor.
-export type User = { type: 'cpf' | 'cnpj'; document: string; name: string; company?: string; email?: string };
+export type User = { type: 'cpf' | 'cnpj'; document: string; name: string; company?: string; email?: string; avatar?: AvatarChoice; features?: { radar?: boolean } };
 type Session = { token: string | null; user: User; sid?: string };
 export type SessionInfo = { id: string; device: string; createdAt: string; lastSeen: string; current: boolean };
 type Account = User & { birthDate: string; salt: string; hash: string };
@@ -56,6 +56,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const doc = session?.user.document;
+  // com API, os dados da conta (foto, recursos liberados) vêm do servidor ao abrir o app
+  useEffect(() => {
+    if (!live || !ready || !doc) return;
+    remote.me().then((u: User) => {
+      setSession((cur) => { if (!cur || cur.user.document !== u.document) return cur; const next = { ...cur, user: { ...cur.user, ...u } }; storage.set(SESSION, JSON.stringify(next)); return next; });
+      if (u.avatar !== undefined) { setAvatarState(u.avatar ?? null); AsyncStorage.setItem(PROFILE(u.document), JSON.stringify(u.avatar ?? null)).catch(() => {}); }
+    }).catch(() => { /* sem rede: segue com o que está guardado */ });
+  }, [ready, doc]);
+
   useEffect(() => {
     if (!doc) { setAvatarState(null); return; }
     AsyncStorage.getItem(PROFILE(doc)).then((raw) => { try { setAvatarState(raw ? (JSON.parse(raw) as AvatarChoice) : null); } catch { setAvatarState(null); } }).catch(() => setAvatarState(null));
@@ -72,12 +81,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const full = { ...s, ...(sid ? { sid } : {}) };
     if (!live && sid) { const now = new Date().toISOString(); const l = await readLocal(s.user.document); await writeLocal(s.user.document, [...l.filter((x) => x.id !== sid), { id: sid, device: deviceName(), createdAt: now, lastSeen: now }]); }
     setSessionToken(full.token);
+    if (live && full.user.avatar !== undefined) { setAvatarState(full.user.avatar ?? null); AsyncStorage.setItem(PROFILE(full.user.document), JSON.stringify(full.user.avatar ?? null)).catch(() => {}); }
     await storage.set(SESSION, JSON.stringify(full));
     setSession(full);
     router.replace('/');
   }, []);
   const logout = useCallback(() => {
     const cur = sessionRef.current;
+    // encerra a sessão no servidor também (o token antigo deixa de valer); sem rede, a sessão expira sozinha
+    if (live && cur?.token) remote.logout().catch(() => {});
     if (!live && cur?.sid) readLocal(cur.user.document).then((l) => writeLocal(cur.user.document, l.filter((x) => x.id !== cur.sid))).catch(() => {});
     setSessionToken(null);
     storage.del(SESSION);
@@ -132,6 +144,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setAvatar = async (a: AvatarChoice) => {
     if (!doc) return;
+    // com API, a foto fica na conta (aparece em todos os aparelhos); se o servidor recusar, nada muda aqui
+    if (live) { if (a) await remote.setAvatar(a); else await remote.clearAvatar(); }
     setAvatarState(a);
     await (a ? AsyncStorage.setItem(PROFILE(doc), JSON.stringify(a)) : AsyncStorage.removeItem(PROFILE(doc)));
   };

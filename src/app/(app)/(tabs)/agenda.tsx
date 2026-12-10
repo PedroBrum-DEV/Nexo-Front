@@ -22,8 +22,10 @@ function Row({ a, i }: { a: Appt; i: number }) {
   const cancelled = a.status === 'cancelled';
   const live_ = isLive(a);
   const noLink = needsLink(a);
-  const title = meeting ? a.topic || a.service || 'Reunião' : a.service || 'Atendimento';
-  const who = [a.name, a.phone ? fmtPhone(a.phone) : '', a.agentName ? `agente ${a.agentName}` : ''].filter(Boolean).join(' · ');
+  // "Atendimento" já aparece na etiqueta: no título vai o nome do cliente (sem repetir a palavra)
+  const generic = !a.service || a.service === 'Atendimento';
+  const title = meeting ? a.topic || a.service || 'Reunião' : generic ? a.name : a.service;
+  const who = [generic && !meeting ? '' : a.name, a.phone ? fmtPhone(a.phone) : '', a.agentName ? `agente ${a.agentName}` : ''].filter(Boolean).join(' · ');
   const copy = async () => { if (a.meetUrl && (await copyText(a.meetUrl))) say('Link copiado.'); };
   const openConv = () => a.conversationId && router.push({ pathname: '/agente/[id]/conversa/[cid]', params: { id: a.agentId, cid: a.conversationId } });
   return (

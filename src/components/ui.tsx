@@ -232,8 +232,10 @@ export function Skeleton({ h = 16, w = '100%' as number | `${number}%` }: { h?: 
   const a = useAnimatedStyle(() => ({ opacity: o.get() }));
   return <Animated.View style={[{ height: h, width: w, borderRadius: 6, backgroundColor: color.line }, a]} />;
 }
+// Texto solto vira <T>: no celular, texto fora de <Text> derruba a tela; no web, sai com a fonte e a cor erradas.
 export function Notice({ title, children }: { title: string; children?: ReactNode }) { useTheme();
-  return <View style={{ backgroundColor: color.goldSoft, borderRadius: radius.md, padding: space.lg, gap: 4 }} accessibilityRole="alert"><T v="label" c="goldDeep">{title}</T>{children}</View>;
+  const body = typeof children === 'string' || typeof children === 'number' ? <T v="small" c="goldDeep">{children}</T> : children;
+  return <View style={{ backgroundColor: color.goldSoft, borderRadius: radius.md, padding: space.lg, gap: 4 }} accessibilityRole="alert"><T v="label" c="goldDeep">{title}</T>{body}</View>;
 }
 export function ErrorText({ children }: { children?: ReactNode }) {
   useTheme();

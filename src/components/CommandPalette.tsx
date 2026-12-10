@@ -24,7 +24,7 @@ export const MOD_KEY = Platform.OS === 'web' && typeof navigator !== 'undefined'
 // Busca global (Ctrl+K): páginas, agentes, conversas, registros e ações. No celular abre pelo ícone de lupa.
 export function PaletteProvider({ children }: { children: ReactNode }) {
   const { agents, requests, sample, loadSample } = useApp();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const { scheme, toggle } = useTheme();
   const [open, setOpen] = useState(false);
   const show = useCallback(() => setOpen(true), []);
@@ -38,7 +38,7 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
       { id: 'p-avisos', group: 'Ir para', label: 'Avisos', hint: 'Central de notificações', icon: 'bell', run: go('/avisos'), keys: 'notificacoes alertas' },
       { id: 'p-reg', group: 'Ir para', label: 'Registros', hint: 'O que precisa de decisão', icon: 'list', run: go('/registros'), keys: 'decidir pendencias' },
       { id: 'p-ag', group: 'Ir para', label: 'Agentes', icon: 'cpu', run: go('/agentes') },
-      { id: 'p-radar', group: 'Ir para', label: 'Radar', hint: 'Empresas que precisam de site ou agendamento online', icon: 'target', run: go('/radar'), keys: 'empresas prospeccao clientes pesquisar site agendamento negociacoes' },
+      ...(!live || user?.features?.radar ? [{ id: 'p-radar', group: 'Ir para', label: 'Radar de sites', hint: 'Empresas sem site ou com site ultrapassado', icon: 'target', run: go('/radar'), keys: 'empresas prospeccao clientes pesquisar site vender negociacoes' } as Item] : []),
       { id: 'p-rel', group: 'Ir para', label: 'Relatórios', hint: 'Exportar CSV e PDF', icon: 'bar-chart-2', run: go('/relatorios'), keys: 'exportar csv pdf numeros' },
       { id: 'p-conta', group: 'Ir para', label: 'Conta', hint: 'Foto, senha e aparência', icon: 'user', run: go('/conta'), keys: 'perfil senha foto avatar tema' },
       { id: 'p-priv', group: 'Ir para', label: 'Privacidade e dados', hint: 'Baixar meus dados, excluir conta', icon: 'shield', run: go('/privacidade'), keys: 'lgpd exportar excluir apagar' },
@@ -55,7 +55,7 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
     conversations.filter((c) => agents.some((a) => a.id === c.agent)).forEach((c) => list.push({ id: `c-${c.id}`, group: 'Conversas', label: c.name, hint: c.last, icon: 'message-circle', run: () => router.navigate({ pathname: '/agente/[id]/conversa/[cid]', params: { id: c.agent, cid: c.id } } as never) }));
     requests.filter((r) => r.status === 'open').forEach((r) => list.push({ id: `r-${r.id}`, group: 'Registros', label: r.title, hint: `${KIND[r.kind]} · ${r.text}`, icon: 'alert-circle', run: go('/registros') }));
     return list;
-  }, [agents, requests, sample, scheme, toggle, logout, loadSample]);
+  }, [agents, requests, sample, scheme, toggle, logout, loadSample, user]);
 
   // atalhos de teclado (computador): Ctrl/⌘ + K abre a busca; "g" + letra navega; "n" cria agente; "t" troca o tema
   const chord = useRef(0);

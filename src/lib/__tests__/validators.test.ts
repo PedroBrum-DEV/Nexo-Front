@@ -33,10 +33,23 @@ describe('data de nascimento e idade', () => {
     expect(ageFrom(dateToISO('31/02/1990')!)).toBeNull(); // data que não existe
   });
   it('calcula a idade completa', () => {
+    // data LOCAL (toISOString usaria UTC e o teste falharia das 21h à meia-noite no horário de Brasília)
+    const iso = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
     const d = new Date(); d.setFullYear(d.getFullYear() - 18); d.setDate(d.getDate() + 1);
-    expect(ageFrom(d.toISOString().slice(0, 10))).toBe(17);
+    expect(ageFrom(iso(d))).toBe(17);
     d.setDate(d.getDate() - 1);
-    expect(ageFrom(d.toISOString().slice(0, 10))).toBe(18);
+    expect(ageFrom(iso(d))).toBe(18);
+  });
+  it('não depende do fuso nem da hora do dia', () => {
+    const real = Date;
+    try {
+      // 23h30 em Brasília = 02h30 do dia seguinte em UTC
+      const fixed = new real('2026-12-10T02:30:00Z');
+      (globalThis as any).Date = class extends real { constructor(...a: any[]) { super(...(a.length ? a : [fixed.getTime()]) as []); } static now() { return fixed.getTime(); } };
+      const now = new Date();
+      const birth = `${now.getFullYear() - 18}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      expect(ageFrom(birth)).toBe(18);
+    } finally { (globalThis as any).Date = real; }
   });
 });
 

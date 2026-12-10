@@ -9,7 +9,15 @@ import { useTheme } from '../../lib/ThemeContext';
 import { Screen } from '../../components/Screen';
 import { Button, Card, Divider, ErrorText, haptic, Icon, Notice, PasswordField, Reveal, SectionTitle, T, TextField } from '../../components/ui';
 
-const ITEMS: [string, string][] = [['user', 'Seus dados de conta: nome, CPF ou CNPJ e e-mail'], ['cpu', 'Seus agentes, as instruções de cada um e o histórico de versões'], ['list', 'Os registros que esperam decisão e os que você resolveu'], ['image', 'A foto de perfil ou o avatar e as preferências (como o tema)']];
+const ITEMS: [string, string][] = [
+  ['user', 'Seus dados de conta: nome, CPF ou CNPJ, e-mail e data de nascimento'],
+  ['cpu', 'Seus agentes, as instruções de cada um e o histórico de versões'],
+  ['message-circle', 'As conversas dos agentes com os seus clientes no WhatsApp (nome, telefone e mensagens)'],
+  ['calendar', 'Os horários e reuniões marcados, os leads e os documentos gerados nas conversas'],
+  ['list', 'Os registros que esperam decisão, os que você resolveu e os avisos'],
+  ['target', 'No Radar: as empresas encontradas, a pesquisa de cada uma, os protótipos e quem pediu para não ser contatado'],
+  ['image', 'A foto de perfil ou o avatar e as preferências (como o tema)'],
+];
 
 export default function Privacidade() {
   const { mode } = useTheme(); // também faz a página se redesenhar ao trocar o tema
@@ -86,7 +94,7 @@ export default function Privacidade() {
       <Reveal i={3}>
         <Card style={{ gap: 14 }}>
           <SectionTitle>Excluir minha conta</SectionTitle>
-          <T c="muted">Apaga a conta e tudo o que ela guarda: agentes, instruções, histórico, registros e a foto. Não dá para desfazer.</T>
+          <T c="muted">Apaga a conta e tudo o que ela guarda: agentes, instruções, histórico, conversas, agenda, registros, avisos, Radar e a foto. Não dá para desfazer.</T>
           {!armed ? <Button label="Excluir minha conta…" variant="secondary" full={false} onPress={() => { haptic.select(); setArmed(true); }} /> : (
             <View style={{ gap: 16 }}>
               <Divider />

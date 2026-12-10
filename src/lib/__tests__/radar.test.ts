@@ -1,66 +1,73 @@
 import { describe, expect, it } from 'vitest';
-import { canContact, canPreview, contactLine, eta, matches, searchError, toggle, type Company, type Status } from '../radar';
+import { blockers, count, matches, money, needsSite, parsePrice, priceOk, ratingText, searchError, searchLabel, type Prospect, type ProspectSummary } from '../radar';
 
-const co = (over: Partial<Company> = {}): Company => ({ id: 'c', company: 'Barbearia Alfa', score: 80, status: 'novo', needs: [], hasSite: true, photos: [], ...over });
-const fmt = (n?: string | null) => (n ? `+${n}` : '');
+const base: ProspectSummary = { id: 'p', name: 'Barbearia Silva', reviews: 0, inBairro: true, siteStatus: 'sem_site', siteScore: 100, siteIssues: [], status: 'novo', photoCount: 0, prepared: false, createdAt: 0, updatedAt: 0 };
+const p = (o: Partial<ProspectSummary>): ProspectSummary => ({ ...base, ...o });
 
-describe('radar', () => {
-  it('filtra as empresas como o servidor conta', () => {
-    const s = (status: Status, extra: Partial<Company> = {}) => co({ status, ...extra });
-    expect(matches(s('novo'), 'pending')).toBe(true);
-    expect(matches(s('aprovado'), 'pending')).toBe(true);
-    expect(matches(s('enviado'), 'pending')).toBe(false);
-    expect(['enviado', 'respondeu', 'fechou'].map((x) => matches(s(x as Status), 'contacted'))).toEqual([true, true, true]);
-    expect(matches(s('nao_contatar'), 'contacted')).toBe(false);
-    expect(matches(s('respondeu'), 'replied')).toBe(true);
-    expect(matches(s('fechou'), 'replied')).toBe(true);
-    expect(matches(s('respondeu', { negState: 'ativa' }), 'negotiating')).toBe(true);
-    expect(matches(s('respondeu', { negState: '' }), 'negotiating')).toBe(false);
-    expect(matches(s('fechou'), 'closed')).toBe(true);
-    expect(matches(s('descartado'), 'discarded')).toBe(true);
-    expect(matches(s('descartado'), 'all')).toBe(true);
+describe('filtros do Radar', () => {
+  it('oportunidades = precisa de site e ainda não foi contatada nem descartada', () => {
+    expect(matches(p({}), 'oportunidades')).toBe(true);
+    expect(matches(p({ siteStatus: 'ok' }), 'oportunidades')).toBe(false);
+    expect(matches(p({ status: 'enviado' }), 'oportunidades')).toBe(false);
+    expect(matches(p({ status: 'nao_contatar' }), 'oportunidades')).toBe(false);
+    expect(matches(p({ siteStatus: 'pendente' }), 'oportunidades')).toBe(false);
   });
-
-  it('só dá para contatar quem ainda não foi contatada nem descartada', () => {
-    expect(canContact(co({ status: 'novo' }))).toBe(true);
-    expect(canContact(co({ status: 'aprovado' }))).toBe(true);
-    for (const st of ['fila', 'enviado', 'respondeu', 'fechou', 'descartado', 'nao_contatar'] as Status[]) expect(canContact(co({ status: st }))).toBe(false);
+  it('sem site inclui só redes; site ruim inclui fora do ar', () => {
+    expect(matches(p({ siteStatus: 'so_redes' }), 'sem_site')).toBe(true);
+    expect(matches(p({ siteStatus: 'fora_do_ar' }), 'ultrapassado')).toBe(true);
+    expect(matches(p({ siteStatus: 'ultrapassado', status: 'descartado' }), 'ultrapassado')).toBe(false);
   });
-
-  it('esboço só quando há necessidade identificada', () => {
-    expect(canPreview(co({ offerType: 'agendamento' }))).toBe(true);
-    expect(canPreview(co({ offerType: 'site' }))).toBe(true);
-    expect(canPreview(co({ offerType: 'nenhum' }))).toBe(false);
-    expect(canPreview(co({ offerType: null }))).toBe(false);
+  it('enviadas, responderam, fechadas e descartadas', () => {
+    const l = [p({ status: 'enviado' }), p({ status: 'respondeu' }), p({ status: 'negociando' }), p({ status: 'fechou' }), p({ status: 'perdido' }), p({ status: 'descartado' })];
+    expect(count(l, 'enviadas')).toBe(5);
+    expect(count(l, 'responderam')).toBe(2);
+    expect(count(l, 'fechadas')).toBe(1);
+    expect(count(l, 'descartadas')).toBe(2);
+    expect(count(l, 'todas')).toBe(6);
   });
-
-  it('diz quando a resposta sai', () => {
-    const now = 1_000_000_000;
-    expect(eta(now + 10_000, now)).toBe('agora');
-    expect(eta(now - 5_000, now)).toBe('agora');
-    expect(eta(now + 3 * 60_000, now)).toBe('em 3 min');
-    expect(eta(now + 59 * 60_000, now)).toBe('em 59 min');
-    expect(eta(now + 60 * 60_000, now)).toBe('em 1 h');
-    expect(eta(now + 80 * 60_000, now)).toBe('em 1 h 20 min');
+  it('precisa de site', () => {
+    expect(needsSite({ siteStatus: 'ultrapassado' })).toBe(true);
+    expect(needsSite({ siteStatus: 'ok' })).toBe(false);
   });
+});
 
-  it('valida o formulário de pesquisa', () => {
-    expect(searchError('', ['sem_site'])).toContain('localização');
-    expect(searchError('   ', ['sem_site'])).toContain('localização');
-    expect(searchError('Campinas', [])).toContain('tipo de problema');
-    expect(searchError('Campinas, SP', ['sem_site'])).toBe('');
+describe('formulário e formatação', () => {
+  it('busca exige cidade e nicho', () => {
+    expect(searchError('', 'barbearia')).toMatch(/cidade/);
+    expect(searchError('Curitiba', ' ')).toMatch(/nicho/);
+    expect(searchError('Curitiba', 'barbearia')).toBe('');
   });
-
-  it('liga e desliga um item da lista sem mexer na original', () => {
-    const a = ['sem_site'] as const;
-    expect(toggle([...a], 'site_desatualizado' as never)).toEqual(['sem_site', 'site_desatualizado']);
-    expect(toggle(['sem_site', 'site_desatualizado'] as never[], 'sem_site' as never)).toEqual(['site_desatualizado']);
-    expect(a).toEqual(['sem_site']);
+  it('rótulos', () => {
+    expect(searchLabel({ nicho: 'barbearia', bairro: 'Batel', cidade: 'Curitiba' })).toBe('barbearia em Batel, Curitiba');
+    expect(searchLabel({ nicho: 'dentista', bairro: null, cidade: 'Curitiba' })).toBe('dentista em Curitiba');
+    expect(ratingText(4.8, 213)).toBe('4,8 ★ (213)');
+    expect(ratingText(null)).toBe('');
   });
+  it('preços', () => {
+    expect(parsePrice('1500')).toBe(150000);
+    expect(parsePrice('1.500,00')).toBe(150000);
+    expect(parsePrice('R$ 900')).toBe(90000);
+    expect(parsePrice('49,9')).toBe(4990);
+    expect(parsePrice('barato')).toBeNull();
+    expect(money(150000)).toBe('R$ 1.500,00');
+    expect(priceOk('R$ 120,00')).toBe(true);
+    expect(priceOk('')).toBe(true);
+    expect(priceOk('cento e vinte')).toBe(false);
+  });
+});
 
-  it('mostra os contatos achados', () => {
-    expect(contactLine(co({ whatsapp: '5519911110001', email: 'oi@alfa.test' }), fmt)).toBe('WhatsApp +5519911110001 · oi@alfa.test');
-    expect(contactLine(co({ email: 'x@y.com', phone: '551133334444' }), fmt)).toBe('x@y.com · Tel. +551133334444');
-    expect(contactLine(co({}), fmt)).toBe('Sem contato');
+describe('o que falta para enviar', () => {
+  const full: Prospect = { ...base, prepared: true, whatsapp: '5541999990000', message: 'Oi!', highlights: [], services: [], researchedAt: 1, photos: [] };
+  const ok = { agent: { id: 'a', name: 'Comercial', connected: true, active: true }, limits: { perDay: 20, sentToday: 0, window: 'seg a sex, 9h às 18h', openNow: true } };
+  it('pronto para enviar', () => { expect(blockers(full, ok)).toEqual([]); });
+  it('lista cada pendência', () => {
+    const b = blockers({ ...full, prepared: false, whatsapp: null, message: '' }, { agent: null, limits: { ...ok.limits, openNow: false, sentToday: 20 } });
+    expect(b.length).toBe(6);
+    expect(b.join(' ')).toMatch(/IA de vendas/);
+    expect(b.join(' ')).toMatch(/horário comercial/);
+  });
+  it('agente desconectado ou parado', () => {
+    expect(blockers(full, { ...ok, agent: { ...ok.agent, connected: false } })[0]).toMatch(/Conecte/);
+    expect(blockers(full, { ...ok, agent: { ...ok.agent, active: false } })[0]).toMatch(/Inicie/);
   });
 });

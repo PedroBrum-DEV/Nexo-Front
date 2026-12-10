@@ -4,7 +4,7 @@ export type Note = [string, string, number?];
 export type Msg = { t: string; w: 'c' | 's'; text: string; note?: Note };
 export type Outcome = 'agendou' | 'registro' | 'andamento' | 'resolvida';
 export type Conversation = { id: string; agent: string; name: string; day: string; time: string; out: Outcome; last: string; msgs: Msg[] };
-export type Req = { id: string; kind: 'pergunta' | 'reclamacao' | 'pedido'; title: string; text: string; n: number; conv: string; when: string; status: 'open' | 'done' };
+export type Req = { id: string; kind: 'pergunta' | 'reclamacao' | 'pedido'; title: string; text: string; n: number; conv: string; when: string; status: 'open' | 'done'; agentId?: string };
 export type Agent = { id: string; name: string; area: string; status: 'active' | 'paused' | 'draft'; connection: string; phone: string | null; prompt: string; settings: { company?: string; contact?: string; slots?: { days: number[]; start: number; end: number; step: number }; ignoreNumbers?: string[]; meetings?: { enabled: boolean; link: string } } };
 const m = (t: string, w: 'c' | 's', text: string, note?: Note): Msg => ({ t, w, text, note });
 export const conversations: Conversation[] = [
@@ -54,7 +54,7 @@ const RAW: (number[] | null)[][] = [
   [[10, 3, 2], [12, 2, 1], [11, 2, 2], [12, 3, 1], [14, 3, 2], [6, 1, 1], [3, 0, 0]],
   [[11, 2, 1], [13, 3, 1], [12, 2, 0], null, null, null, null],
 ];
-export type Week = { start: Date; days: (number[] | null)[]; heat: number[][] };
+export type Week = { start: Date; days: (number[] | null)[]; heat: number[][]; conv?: number }; // conv: conversas reais da semana (com a API)
 export const WEEKS: Week[] = (() => {
   const r = rnd(11);
   return RAW.map((days, w) => ({
@@ -66,9 +66,10 @@ export const WEEKS: Week[] = (() => {
 export const DAY_LABELS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 export const BLOCKS = ['8h às 10h', '10h às 12h', '13h às 15h', '15h às 17h'];
 export const SERVICES: [string, number][] = [['Dermatologia', 38], ['Clínica geral', 27], ['Cardiologia', 19], ['Pediatria', 16]];
-export const weekLabel = (w: number) => { const a = WEEKS[w].start, b = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 6); const f = (d: Date) => d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', ''); return `${f(a)} a ${f(b)}`; };
-// Soma dos primeiros n dias de uma semana. Conversas: estimativa a partir dos agendamentos (demonstração).
-export const totals = (week: Week, n = 7) => { const t = { agend: 0, remar: 0, cancel: 0, conv: 0 }; week.days.slice(0, n).forEach((d) => { if (d) { t.agend += d[0]; t.remar += d[1]; t.cancel += d[2]; } }); t.conv = Math.round(t.agend * 2.15); return t; };
+export const weekLabelOf = (wk: Week) => { const a = wk.start, b = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 6); const f = (d: Date) => d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', ''); return `${f(a)} a ${f(b)}`; };
+export const weekLabel = (w: number) => weekLabelOf(WEEKS[w]!);
+// Soma dos primeiros n dias de uma semana. Conversas: as reais (API) ou uma estimativa a partir dos agendamentos (demonstração).
+export const totals = (week: Week, n = 7) => { const t = { agend: 0, remar: 0, cancel: 0, conv: 0 }; week.days.slice(0, n).forEach((d) => { if (d) { t.agend += d[0]!; t.remar += d[1]!; t.cancel += d[2]!; } }); t.conv = week.conv ?? Math.round(t.agend * 2.15); return t; };
 
 export const KIND: Record<string, string> = { pergunta: 'Pergunta sem resposta', reclamacao: 'Reclamação', pedido: 'Pedido especial' };
 export const AGENT_STATE: Record<string, [string, string]> = { active: ['Atendendo', 'ia'], paused: ['Pausado', 'mute'], draft: ['Rascunho', 'gold'] };

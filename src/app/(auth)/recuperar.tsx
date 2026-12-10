@@ -16,7 +16,7 @@ const RULES: ['len' | 'letter' | 'digit', string][] = [['len', '8 ou mais caract
 const TITLES: Record<Step, [string, string]> = {
   email: ['Esqueceu a senha?', 'Informe o e-mail que você usou ao criar a conta e enviaremos um código para ele.'],
   code: ['Digite o código', ''],
-  new: ['Crie uma nova senha', 'Use uma senha que você ainda não usou nesta conta.'],
+  new: ['Crie uma nova senha', 'Use pelo menos 8 caracteres, com letras e números. Ao salvar, todos os aparelhos saem da conta.'],
   done: ['Senha alterada', 'Pronto! Agora é só entrar com a nova senha.'],
 };
 

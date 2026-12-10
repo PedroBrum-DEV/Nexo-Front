@@ -36,7 +36,7 @@ type Store = {
 const Ctx = createContext<Store>(null as unknown as Store);
 export const useApp = () => useContext(Ctx);
 // o servidor devolve o registro com mais campos (agentId, at); a tela usa só estes
-const fromServerReq = (r: any): Req => ({ id: r.id, kind: r.kind, title: r.title, text: r.text, n: r.n ?? 1, conv: r.conv ?? '', when: r.when ?? '', status: r.status });
+const fromServerReq = (r: any): Req => ({ id: r.id, kind: r.kind, title: r.title, text: r.text, n: r.n ?? 1, conv: r.conv ?? '', when: r.when ?? '', status: r.status, agentId: r.agentId });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const uid = () => Math.random().toString(36).slice(2, 10);
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -120,7 +120,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const reopen = (id: string) => { changeStatus(id, 'open'); say('Registro reaberto.'); };
   const openBase = (reqId: string) => {
     setFocus(reqId);
-    const a = ws.agents[0];
+    const r = ws.requests.find((x) => x.id === reqId);
+    const a = ws.agents.find((x) => x.id === r?.agentId) ?? ws.agents[0];
     if (a) router.push({ pathname: '/agente/[id]', params: { id: a.id, tab: 'config' } }); else router.push('/agentes');
   };
 

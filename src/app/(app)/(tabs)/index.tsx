@@ -6,9 +6,10 @@ import { useAuth } from '../../../lib/auth';
 import { live } from '../../../lib/api';
 import { useTheme } from '../../../lib/ThemeContext';
 import { useLayout } from '../../../lib/layout';
-import { KIND, SERVICES, WEEKS, totals, weekLabel } from '../../../lib/data';
+import { KIND, totals, weekLabelOf } from '../../../lib/data';
+import { demoStats, sharePct, useStats } from '../../../lib/stats';
 import { color } from '../../../lib/theme';
-import { Button, Card, Count, Divider, Icon, LinkButton, Pill, Reveal, SectionTitle, Segmented, T, Tap, haptic } from '../../../components/ui';
+import { Button, Card, Count, Divider, ErrorState, Icon, LinkButton, Pill, Reveal, SectionTitle, Segmented, Skeleton, T, Tap, haptic } from '../../../components/ui';
 import { Screen } from '../../../components/Screen';
 import { BarList, Heat, WeekBars } from '../../../components/charts';
 import Onboarding from '../../../components/Onboarding';
@@ -27,7 +28,16 @@ export default function Home() {
   const { user } = useAuth();
   const firstName = (user?.name || '').split(' ')[0] || '';
   const { wide } = useLayout();
-  const [w, setW] = useState(7);
+  // números: com a API, os reais (GET /api/stats/weekly); na demonstração, os dados de exemplo
+  const st = useStats();
+  const S = live ? st.stats : sample ? demoStats() : null;
+  const show = !!S?.hasData;
+  const WEEKS = S?.weeks.length ? S.weeks : demoStats().weeks;
+  const LAST = WEEKS.length - 1;
+  const SERVICES = sharePct(S?.services ?? []);
+  const weekLabel = (i: number) => weekLabelOf(WEEKS[i]!);
+  const [wSel, setW] = useState<number | null>(null);
+  const w = Math.min(wSel ?? LAST, LAST);
   const [detail, setDetail] = useState<'serv' | 'hor' | 'sem'>('serv');
   const wk = WEEKS[w]!, prev = WEEKS[w - 1];
   const n = wk.days.filter(Boolean).length; // dias já com dados (a semana atual está em andamento)
@@ -35,7 +45,7 @@ export default function Home() {
   const rate = (t: ReturnType<typeof totals>) => (t.conv ? Math.round((t.agend / t.conv) * 100) : 0);
   const open = requests.filter((r) => r.status === 'open');
   const name = agents[0]?.name || 'O agente';
-  const go = (d: number) => { haptic.select(); setW((x) => x + d); };
+  const go = (d: number) => { haptic.select(); setW(Math.max(0, Math.min(LAST, w + d))); };
   const weeks8 = WEEKS.map((x, i) => [weekLabel(i), totals(x, 7).agend] as [string, number]);
 
   const rows: { label: string; value: number; suffix?: string; delta: React.ReactNode }[] = [
@@ -48,8 +58,8 @@ export default function Home() {
   const nav = (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, backgroundColor: color.bg, borderRadius: 12, borderWidth: 1, borderColor: color.line, padding: 4 }}>
       <Tap disabled={w === 0} onPress={() => go(-1)} accessibilityRole="button" accessibilityLabel="Semana anterior" style={{ width: 44, height: 40, alignItems: 'center', justifyContent: 'center', opacity: w === 0 ? 0.3 : 1 }} scale={0.9}><Icon name="chevron-left" size={20} /></Tap>
-      <View style={{ minWidth: 150, alignItems: 'center' }} accessibilityLiveRegion="polite"><T v="label" num>{weekLabel(w)}</T><T v="caption" c="muted">{w === 7 ? 'esta semana' : `${7 - w} ${7 - w === 1 ? 'semana atrás' : 'semanas atrás'}`}</T></View>
-      <Tap disabled={w === 7} onPress={() => go(1)} accessibilityRole="button" accessibilityLabel="Próxima semana" style={{ width: 44, height: 40, alignItems: 'center', justifyContent: 'center', opacity: w === 7 ? 0.3 : 1 }} scale={0.9}><Icon name="chevron-right" size={20} /></Tap>
+      <View style={{ minWidth: 150, alignItems: 'center' }} accessibilityLiveRegion="polite"><T v="label" num>{weekLabel(w)}</T><T v="caption" c="muted">{w === LAST ? 'esta semana' : `${LAST - w} ${LAST - w === 1 ? 'semana atrás' : 'semanas atrás'}`}</T></View>
+      <Tap disabled={w === LAST} onPress={() => go(1)} accessibilityRole="button" accessibilityLabel="Próxima semana" style={{ width: 44, height: 40, alignItems: 'center', justifyContent: 'center', opacity: w === LAST ? 0.3 : 1 }} scale={0.9}><Icon name="chevron-right" size={20} /></Tap>
     </View>
   );
 
@@ -65,7 +75,7 @@ export default function Home() {
           <Tap onPress={() => router.push('/registros')} accessibilityRole="button" accessibilityLabel={`${KIND[r.kind]}: ${r.title}`} scale={0.99} style={{ paddingVertical: 14, gap: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><Pill tone={r.kind === 'reclamacao' ? 'red' : 'gold'}>{KIND[r.kind]!}</Pill>{r.n > 1 && <T v="label" c="goldDeep" num>{r.n}×</T>}</View>
             <T v="label">{r.title}</T>
-            <T v="small" c="muted" numberOfLines={2}>{r.text}</T>
+            {r.text.trim().toLowerCase() !== r.title.trim().toLowerCase() && <T v="small" c="muted" numberOfLines={2}>{r.text}</T>}
           </Tap>
         </View>
       ))}
@@ -74,29 +84,35 @@ export default function Home() {
   );
 
   return (
-    <Screen tabbed title={sample ? 'Resumo' : 'Início'} width={1280} right={wide && sample ? nav : undefined}>
-      {sample
-        ? <T c="muted" style={{ marginTop: wide ? -16 : -4 }}>{name} agendou <T v="label" num>{cur.agend} horários</T> {w === 7 ? 'até agora nesta semana' : `na semana de ${weekLabel(w)}`}.</T>
+    <Screen tabbed title={show ? 'Resumo' : 'Início'} width={1280} right={wide && show ? nav : undefined}>
+      {show
+        ? <T c="muted" style={{ marginTop: wide ? -16 : -4 }}>{live && agents.length > 1 ? 'Seus agentes agendaram' : `${name} agendou`} <T v="label" num>{cur.agend} {cur.agend === 1 ? 'horário' : 'horários'}</T> {w === LAST ? 'até agora nesta semana' : `na semana de ${weekLabel(w)}`}.</T>
         : <T c="muted" style={{ marginTop: wide ? -16 : -4 }}>{firstName ? `Olá, ${firstName}. ` : ''}Vamos deixar o seu atendimento no ar.</T>}
 
       {!onboardingDismissed && <Reveal i={0}><Onboarding /></Reveal>}
 
-      {live && (
+      {live && user?.features?.radar && (
         <Reveal i={1}>
           <Card style={{ gap: 12 }}>
-            <SectionTitle>Radar de empresas</SectionTitle>
-            <T c="muted">Encontre empresas que precisam de site ou de agendamento online e acompanhe as negociações.</T>
+            <SectionTitle>Radar de sites</SectionTitle>
+            <T c="muted">Ache empresas sem site ou com site ultrapassado por cidade, bairro e nicho, e mande para a IA de vendas.</T>
             <Button label="Abrir o Radar" icon="target" variant="secondary" small full={false} onPress={() => router.push('/radar')} />
           </Card>
         </Reveal>
       )}
 
-      {!sample && (
+      {live && !st.loaded && <Card style={{ gap: 12 }}><Skeleton h={18} w="35%" /><Skeleton h={40} w="60%" /></Card>}
+      {live && st.error ? <ErrorState text={st.error} onRetry={st.reload} /> : null}
+
+      {!show && (!live || (st.loaded && !st.error)) && (
         <Reveal i={1}>
           <Card style={{ gap: 12 }}>
             <SectionTitle>Números e conversas</SectionTitle>
             {live
-              ? <T c="muted">Os indicadores, as conversas e os registros aparecem aqui assim que o servidor de métricas estiver ligado.</T>
+              ? <>
+                  <T c="muted">Ainda não há atendimentos pelo WhatsApp. Os números (agendamentos, conversas, horários mais procurados) aparecem aqui quando os clientes começarem a escrever. Os testes do painel não contam.</T>
+                  {open.length > 0 && <LinkButton label={`Ver ${open.length === 1 ? 'o registro aberto' : `os ${open.length} registros abertos`}`} onPress={() => router.push('/registros')} />}
+                </>
               : <>
                   <T c="muted">Ainda não há atendimentos. Os números aparecem quando seus agentes começarem a conversar com clientes. Quer ver o painel funcionando antes?</T>
                   <Button label="Carregar dados de exemplo" variant="secondary" small full={false} onPress={loadSample} />
@@ -105,7 +121,7 @@ export default function Home() {
         </Reveal>
       )}
 
-      {sample && <>
+      {show && <>
       {!wide && nav}
 
       <Reveal i={0}>

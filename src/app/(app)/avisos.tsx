@@ -37,6 +37,7 @@ export default function Avisos() {
     if (!n.read) markRead([n.id]);
     try {
       if (n.type === 'appointment') router.navigate('/agenda');
+      else if (n.type === 'radar' && n.ref) router.navigate({ pathname: '/radar', params: { empresa: n.ref } } as never);
       else if (n.type === 'connection' && n.ref) router.navigate({ pathname: '/agente/[id]', params: { id: n.ref } } as never);
       else if (n.ref && ['lead', 'request', 'handoff'].includes(n.type)) {
         const c = await remote.conversation(n.ref);

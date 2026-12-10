@@ -3,13 +3,14 @@ import { View } from 'react-native';
 import { useApp } from '../../../lib/store';
 import { useLayout } from '../../../lib/layout';
 import { useTheme } from '../../../lib/ThemeContext';
-import { live } from '../../../lib/api';
+import { download, live } from '../../../lib/api';
+import { demoStats, useStats } from '../../../lib/stats';
 import { color } from '../../../lib/theme';
 import { PERIODS, PERIOD_LABEL, SAMPLE_AGENT_ID, buildReport, pctText, type Period } from '../../../lib/reports';
 import { reportHtml, saveFile, savePdf, stamp, toCSV } from '../../../lib/export';
 import { BarList } from '../../../components/charts';
 import { Screen } from '../../../components/Screen';
-import { Button, Card, Chip, Chips, Count, Divider, haptic, Reveal, SectionTitle, Segmented, T } from '../../../components/ui';
+import { Button, Card, Chip, Chips, Count, Divider, ErrorState, haptic, Reveal, SectionTitle, Segmented, Skeleton, T } from '../../../components/ui';
 
 export default function Relatorios() {
   useTheme();
@@ -17,15 +18,26 @@ export default function Relatorios() {
   const { wide } = useLayout();
   const [period, setPeriod] = useState<Period>('4');
   const [agent, setAgent] = useState('todos');
-  const [busy, setBusy] = useState<'csv' | 'pdf' | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  // com a API: números reais do servidor (filtrados pelo agente); na demonstração, os dados de exemplo
+  const st = useStats(agent === 'todos' ? undefined : agent);
 
   const agentName = agent === 'todos' ? 'Todos os agentes' : agents.find((a) => a.id === agent)?.name ?? 'Agente';
-  const hasData = sample && (agent === 'todos' || agent === SAMPLE_AGENT_ID);
-  const { rows, total, services } = buildReport(period, hasData);
+  const stats = live ? st.stats : sample && (agent === 'todos' || agent === SAMPLE_AGENT_ID) ? demoStats() : null;
+  const hasData = !!stats?.hasData;
+  const { rows, total, services } = buildReport(period, stats);
+  // planilhas detalhadas do servidor (uma linha por conversa, agendamento, lead ou registro)
+  const detailed = async (what: string, label: string) => {
+    setBusy(what);
+    try { await saveFile(`${what}-nexo-${stamp()}.csv`, await download(`/api/export/${what}.csv`), 'text/csv'); haptic.success(); say(`${label} exportados.`); }
+    catch (e) { haptic.error(); say((e as Error).message || 'Não consegui exportar.'); }
+    setBusy(null);
+  };
   const headers = ['Semana', 'Conversas', 'Agendamentos', 'Remarcações', 'Cancelamentos', 'Conversão'];
   const asArray = (r: typeof total) => [r.label, r.conv, r.agend, r.remar, r.cancel, pctText(r.rate)];
 
   const run = async (kind: 'csv' | 'pdf') => {
+    if (busy) return;
     setBusy(kind);
     try {
       if (kind === 'csv') {
@@ -59,11 +71,13 @@ export default function Relatorios() {
         </Card>
       </Reveal>
 
-      {!hasData ? (
+      {live && !st.loaded ? <Card style={{ gap: 12 }}><Skeleton h={18} w="40%" /><Skeleton h={40} w="70%" /></Card>
+        : live && st.error ? <ErrorState text={st.error} onRetry={st.reload} />
+        : !hasData ? (
         <Reveal i={1}>
           <Card style={{ gap: 12 }}>
             <SectionTitle>Ainda sem números</SectionTitle>
-            <T c="muted">{!sample ? (live ? 'Os relatórios aparecem aqui assim que o servidor de métricas estiver ligado.' : 'Os relatórios mostram os atendimentos dos seus agentes. Ainda não há atendimentos; quer ver como fica com dados de exemplo?') : `${agentName} ainda não tem atendimentos neste período.`}</T>
+            <T c="muted">{live ? `${agent === 'todos' ? 'Seus agentes ainda não tiveram' : `${agentName} ainda não teve`} atendimentos pelo WhatsApp nas últimas 8 semanas. Os testes do painel não contam.` : !sample ? 'Os relatórios mostram os atendimentos dos seus agentes. Ainda não há atendimentos; quer ver como fica com dados de exemplo?' : `${agentName} ainda não tem atendimentos neste período.`}</T>
             {!sample && !live && <Button label="Carregar dados de exemplo" variant="secondary" small full={false} onPress={loadSample} />}
           </Card>
         </Reveal>
@@ -110,6 +124,17 @@ export default function Relatorios() {
             <View style={{ flex: 1, minWidth: 150 }}><Button label={busy === 'csv' ? 'Gerando…' : 'Exportar CSV'} icon="file-text" variant="secondary" loading={busy === 'csv'} disabled={!hasData} onPress={() => run('csv')} /></View>
             <View style={{ flex: 1, minWidth: 150 }}><Button label={busy === 'pdf' ? 'Gerando…' : 'Exportar PDF'} icon="download" loading={busy === 'pdf'} disabled={!hasData} onPress={() => run('pdf')} /></View>
           </View>
+          {live && (
+            <>
+              <Divider />
+              <T v="small" c="muted">Planilhas detalhadas, com uma linha por item (todos os agentes):</T>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                {[['conversations', 'Conversas'], ['appointments', 'Agendamentos'], ['leads', 'Leads'], ['requests', 'Registros']].map(([k, l]) => (
+                  <Button key={k} label={busy === k ? 'Gerando…' : l!} icon="file-text" variant="secondary" small full={false} loading={busy === k} onPress={() => detailed(k!, l!)} />
+                ))}
+              </View>
+            </>
+          )}
         </Card>
       </Reveal>
     </Screen>

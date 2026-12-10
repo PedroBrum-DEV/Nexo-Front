@@ -3,7 +3,7 @@ export const BASE: string = process.env.EXPO_PUBLIC_API_URL || '';
 export const live = Boolean(BASE);
 
 import { setOffline } from './net';
-import type { Channel, RadarOverview } from './radar';
+import type { Prospect, RadarOverview } from './radar';
 
 let sessionToken = '';
 let onUnauthorized: () => void = () => {};
@@ -34,6 +34,14 @@ async function call<T = any>(method: string, path: string, body?: unknown): Prom
   return data as T;
 }
 
+/** Baixa um arquivo da API com o token (CSV dos relatórios). */
+export async function download(path: string): Promise<string> {
+  const res = await fetch(BASE + path, { headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {} });
+  if (res.status === 401 && sessionToken) onUnauthorized();
+  if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error((d as { error?: string }).error || `Erro ${res.status}`); }
+  return res.text();
+}
+
 /** Confere se o servidor responde (usado pelo botão "Tentar de novo" do aviso de sem conexão). */
 export async function ping(): Promise<boolean> {
   const ctrl = new AbortController();
@@ -57,6 +65,15 @@ export const remote = {
   verifyReset: (b: unknown) => call('POST', '/api/auth/forgot/verify', b),
   reset: (b: unknown) => call('POST', '/api/auth/reset', b),
   refresh: () => call<{ token: string; user: unknown }>('POST', '/api/auth/refresh'),
+  logout: () => call('POST', '/api/auth/logout'),
+  me: () => call<any>('GET', '/api/me'),
+  setAvatar: (b: unknown) => call<{ avatar: unknown }>('PUT', '/api/auth/avatar', b),
+  clearAvatar: () => call('DELETE', '/api/auth/avatar'),
+  plan: () => call<any>('GET', '/api/plan'),
+  stats: (query = '') => call<any>('GET', `/api/stats/weekly${query}`),
+  allConversations: (query = '') => call<any[]>('GET', `/api/conversations${query}`),
+  testHistory: (agentId: string, conv: string) => call<{ msgs: any[]; handoff: boolean }>('GET', `/api/agents/${agentId}/test/${conv}`),
+  testReset: (agentId: string, conv: string) => call('DELETE', `/api/agents/${agentId}/test/${conv}`),
   requests: () => call<any[]>('GET', '/api/requests'),
   patchRequest: (id: string, status: 'open' | 'done') => call('PATCH', `/api/requests/${id}`, { status }),
   conversations: (agentId: string, query = '') => call<any[]>('GET', `/api/agents/${agentId}/conversations${query}`),
@@ -69,11 +86,14 @@ export const remote = {
   registerPush: (token: string) => call('POST', '/api/me/push-token', { token }),
   usage: () => call<any>('GET', '/api/usage'),
   radar: () => call<RadarOverview>('GET', '/api/radar'),
-  radarConfig: (b: unknown) => call('PUT', '/api/radar/config', b),
+  radarConfig: (b: unknown) => call<RadarOverview>('PUT', '/api/radar/config', b),
   radarSearch: (b: unknown) => call('POST', '/api/radar/search', b),
-  radarContact: (id: string, channel: Channel) => call('POST', `/api/radar/companies/${id}/contact`, { channel }),
-  radarPreview: (id: string) => call<{ url: string }>('POST', `/api/radar/companies/${id}/preview`),
-  radarSkip: (id: string) => call('POST', `/api/radar/companies/${id}/skip`),
+  prospect: (id: string) => call<Prospect>('GET', `/api/radar/prospects/${id}`),
+  prospectUpdate: (id: string, b: unknown) => call<Prospect>('PUT', `/api/radar/prospects/${id}`, b),
+  prospectPrepare: (id: string) => call<Prospect>('POST', `/api/radar/prospects/${id}/prepare`),
+  prospectSend: (id: string, message?: string) => call<Prospect>('POST', `/api/radar/prospects/${id}/send`, message ? { message } : {}),
+  prospectOptOut: (id: string) => call<Prospect>('POST', `/api/radar/prospects/${id}/optout`),
+  prospectRemove: (id: string) => call('DELETE', `/api/radar/prospects/${id}`),
   list: () => call('GET', '/api/agents'),
   create: (b: unknown) => call('POST', '/api/agents', b),
   update: (id: string, b: unknown) => call('PUT', `/api/agents/${id}`, b),

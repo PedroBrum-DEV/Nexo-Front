@@ -32,22 +32,28 @@ export default function AgentConfig({ agent: a }: { agent: Agent }) {
   const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [confirm, setConfirm] = useState(false);
-  const [chat, setChat] = useState<{ w: 'c' | 's'; text: string }[]>([]);
+  const [chat, setChat] = useState<{ w: 'c' | 's' | 'h'; text: string; note?: string[] }[]>([]);
   const [typing, setTyping] = useState(false);
   const [msg, setMsg] = useState('');
   const { wide } = useLayout();
-  const m0 = a.settings.meetings ?? { enabled: true, link: '' };
+  const m0 = a.settings.meetings ?? { enabled: false, link: '' };
   const [meetOn, setMeetOn] = useState(m0.enabled);
   const [meetLink, setMeetLink] = useState(m0.link);
   const [savingMeet, setSavingMeet] = useState(false);
   useEffect(() => { setMeetOn(m0.enabled); setMeetLink(m0.link); }, [m0.enabled, m0.link]);
   const meetDirty = meetOn !== m0.enabled || meetLink.trim() !== m0.link;
-  const conv = useRef(`painel-${Date.now()}`);
+  // o teste do painel usa sempre a mesma conversa: o histórico volta ao recarregar a página
+  const conv = useRef('painel');
+  const loadTest = async () => {
+    if (!live) return;
+    try { const h = await remote.testHistory(a.id, conv.current); setChat(h.msgs.map((m: any) => ({ w: m.w, text: m.text, note: m.note }))); } catch { /* sem histórico: começa vazio */ }
+  };
+  useEffect(() => { loadTest(); }, [a.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setText(a.prompt); }, [a.prompt]);
 
   const open = a.connection === 'open';
   const dirty = text.trim() !== a.prompt.trim();
-  const gaps = requests.filter((r) => r.kind === 'pergunta' && r.status === 'open').sort((x, y) => (x.id === focus ? -1 : y.id === focus ? 1 : 0));
+  const gaps = requests.filter((r) => r.kind === 'pergunta' && r.status === 'open' && (!r.agentId || r.agentId === a.id)).sort((x, y) => (x.id === focus ? -1 : y.id === focus ? 1 : 0));
   const run = async (fn: () => Promise<void>) => { try { await fn(); } catch (e) { say((e as Error).message); } };
 
   const save = () => run(async () => { setSaving(true); await saveAgent(a.id, { prompt: text.trim() }); say('Instruções salvas. O agente já usa a nova versão.'); setSaving(false); });
@@ -59,6 +65,7 @@ export default function AgentConfig({ agent: a }: { agent: Agent }) {
       const parts: string[] = live ? ((await remote.chat(a.id, conv.current, t)).parts || []) : [demoReply(t, a.prompt, a.settings.contact)];
       if (!live) await new Promise((r) => setTimeout(r, 900));
       setChat((c) => [...c, ...parts.map((p) => ({ w: 's' as const, text: p }))]);
+      if (live) await loadTest(); // traz as ações da IA (agendou, registrou…) anotadas em cada resposta
     } catch (er) { setChat((c) => [...c, { w: 's', text: `Erro: ${(er as Error).message}` }]); }
     setTyping(false);
   };
@@ -71,7 +78,7 @@ export default function AgentConfig({ agent: a }: { agent: Agent }) {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}><Dot on /><T v="label" numberOfLines={1}>Conectado{a.phone ? ` · ${fmtPhone(a.phone)}` : ''}</T></View>
             <Button label="Desconectar" variant="secondary" small full={false} onPress={() => run(() => disconnectAgent(a.id))} />
           </View>
-        ) : <Connect key={a.connection} agent={a} onOpen={() => say('WhatsApp conectado. Toque em "Iniciar atendimento" quando quiser começar.')} />}
+        ) : <Connect agent={a} onOpen={() => say('WhatsApp conectado. Toque em "Iniciar atendimento" quando quiser começar.')} />}
       </View>
   );
   const secPrompt = (
@@ -105,20 +112,24 @@ export default function AgentConfig({ agent: a }: { agent: Agent }) {
           ))}
         </View>
   );
+  const restart = () => run(async () => { if (live) await remote.testReset(a.id, conv.current); setChat([]); });
   const secTest = (
       <View style={{ gap: 12 }}>
-        <SectionTitle>Testar {a.name}</SectionTitle>
-        <T v="small" c="muted">{live ? 'Conversa real com a IA, usando as instruções salvas.' : 'Respostas simuladas nesta demonstração.'}</T>
+        <SectionTitle right={chat.length ? <Button label="Recomeçar" icon="rotate-ccw" variant="ghost" small full={false} onPress={restart} /> : undefined}>Testar {a.name}</SectionTitle>
+        <T v="small" c="muted">{live ? 'Conversa real com a IA, usando as instruções salvas. É um teste: nada vai para a Agenda, os Registros ou os Avisos.' : 'Respostas simuladas nesta demonstração.'}</T>
         <View style={{ gap: 8, minHeight: 60 }} accessibilityLiveRegion="polite">
           {!chat.length && <T c="muted">Escreva como se fosse um cliente.</T>}
           {chat.map((m, i) => (
-            <View key={i} style={{ alignSelf: m.w === 'c' ? 'flex-end' : 'flex-start', maxWidth: '85%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 16, backgroundColor: m.w === 'c' ? color.primary : color.subtle }}>
-              <T c={m.w === 'c' ? 'onPrimary' : 'ink'}>{m.text}</T>
+            <View key={i} style={{ alignSelf: m.w === 'c' ? 'flex-end' : 'flex-start', maxWidth: '85%', gap: 4 }}>
+              <View style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 16, backgroundColor: m.w === 'c' ? color.primary : color.subtle }}>
+                <T c={m.w === 'c' ? 'onPrimary' : 'ink'}>{m.text}</T>
+              </View>
+              {m.note ? <T v="caption" c="muted">{m.note[0]} · {m.note[1]}</T> : null}
             </View>
           ))}
           {typing && <T v="small" c="muted">{a.name} está digitando…</T>}
         </View>
-        <TextField label="Mensagem de teste" value={msg} onChangeText={setMsg} placeholder="Escreva como cliente…" returnKeyType="send" onSubmitEditing={send} blurOnSubmit={false} />
+        <TextField label="Mensagem de teste" value={msg} onChangeText={setMsg} placeholder="Escreva como cliente…" returnKeyType="send" onSubmitEditing={send} blurOnSubmit={false} maxLength={2000} hint={msg.length > 1800 ? `${msg.length} de 2000 caracteres` : undefined} />
         <Button label="Enviar" variant="secondary" disabled={!msg.trim() || typing} onPress={send} />
       </View>
   );

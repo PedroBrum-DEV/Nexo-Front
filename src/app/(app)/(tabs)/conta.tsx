@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import * as ImagePicker from 'expo-image-picker';
@@ -6,7 +6,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import { router } from 'expo-router';
 import { useAuth, type AvatarChoice } from '../../../lib/auth';
 import { useTheme } from '../../../lib/ThemeContext';
-import { live } from '../../../lib/api';
+import { live, remote } from '../../../lib/api';
 import { useApp } from '../../../lib/store';
 import { useLayout } from '../../../lib/layout';
 import { color } from '../../../lib/theme';
@@ -47,6 +47,9 @@ export default function Conta() {
   const [formErr, setFormErr] = useState('');
   const [saving, setSaving] = useState(false);
   const refs = useRef<Partial<Record<'current' | 'next' | 'confirm', InputRef | null>>>({});
+  // plano e uso do mês (com a API)
+  const [plan, setPlan] = useState<{ name: string; agents: number; agentsUsed: number; conversations: number; conversationsUsed: number; percent: number; status: string; changeMode: string } | null>(null);
+  useEffect(() => { if (live) remote.plan().then(setPlan).catch(() => {}); }, []);
   if (!user) return null;
   const shown = user.type === 'cnpj' ? user.company || user.name : user.name;
   const docFull = user.type === 'cpf' ? maskCPF(user.document) : maskCNPJ(user.document);
@@ -54,7 +57,11 @@ export default function Conta() {
   const docLabel = user.type === 'cpf' ? 'CPF' : 'CNPJ';
   const rules = passwordRules(f.next);
   const shownAvatar = draft !== undefined ? draft : avatar;
-  const confirmAvatar = async () => { if (draft === undefined) return; await setAvatar(draft); haptic.success(); say(draft === null ? 'Foto removida.' : 'Foto de perfil atualizada.'); setDraft(undefined); };
+  const confirmAvatar = async () => {
+    if (draft === undefined) return;
+    try { await setAvatar(draft); haptic.success(); say(draft === null ? 'Foto removida.' : 'Foto de perfil atualizada.'); setDraft(undefined); }
+    catch (e) { haptic.error(); setPhotoErr((e as Error).message || 'Não consegui salvar a foto.'); }
+  };
   const cancelAvatar = () => { haptic.select(); setDraft(undefined); };
 
   const toggle = (p: Exclude<Panel, null>) => { haptic.select(); setPanel((x) => (x === p ? null : p)); setFormErr(''); };
@@ -175,6 +182,22 @@ export default function Conta() {
     </Reveal>
   );
 
+  const planCard = live && plan ? (
+    <Reveal i={2}>
+      <Card style={{ gap: 12 }}>
+        <SectionTitle right={<Pill tone={plan.status === 'over' ? 'red' : plan.status === 'warning' ? 'gold' : 'green'}>{plan.status === 'over' ? 'Acima do limite' : plan.status === 'warning' ? 'Perto do limite' : 'Em dia'}</Pill>}>Plano {plan.name}</SectionTitle>
+        <Divider />
+        <Row label="Agentes"><T v="label" num>{plan.agentsUsed} de {plan.agents}</T></Row>
+        <Divider />
+        <Row label="Conversas neste mês"><T v="label" num>{plan.conversationsUsed} de {plan.conversations}</T></Row>
+        <View style={{ height: 8, borderRadius: 4, backgroundColor: color.subtle, overflow: 'hidden' }} accessibilityLabel={`${Math.min(100, plan.percent)}% das conversas do mês`}>
+          <View style={{ width: `${Math.min(100, Math.max(2, plan.percent))}%`, height: 8, backgroundColor: plan.status === 'over' ? color.danger : plan.status === 'warning' ? color.gold : color.primary }} />
+        </View>
+        <T v="small" c="muted">{plan.changeMode === 'self' ? 'Você pode mudar de plano quando quiser.' : 'Para mudar de plano, fale com a equipe do Nexo.'} Passar do limite de conversas não corta o atendimento: você recebe um aviso.</T>
+      </Card>
+    </Reveal>
+  ) : null;
+
   const appearance = (
     <Reveal i={3}>
       <Card style={{ gap: 14 }}>
@@ -196,7 +219,7 @@ export default function Conta() {
       <View style={wide ? { flexDirection: 'row', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start' } : { gap: 16 }}>
         <View style={{ flex: wide ? 1 : undefined, minWidth: wide ? 340 : undefined, gap: wide ? 24 : 16, width: wide ? undefined : '100%' }}>{profile}{picker}</View>
         <View style={{ flex: wide ? 1.3 : undefined, minWidth: wide ? 400 : undefined, gap: wide ? 24 : 16, width: wide ? undefined : '100%' }}>
-          {data}{security}{appearance}
+          {data}{planCard}{security}{appearance}
           {!live && <T v="small" c="muted">Modo demonstração: dados fictícios e conta guardada só neste aparelho.</T>}
           <Button label="Sair da conta" variant="secondary" onPress={logout} />
         </View>

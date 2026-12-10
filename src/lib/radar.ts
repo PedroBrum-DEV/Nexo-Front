@@ -1,97 +1,119 @@
-// Radar de empresas: tipos da API e funções puras (testadas em __tests__/radar.test.ts).
-// O servidor (nexo-back) descobre a necessidade de cada empresa; aqui só mostramos e filtramos.
-export type Need = 'sem_site' | 'agendamento_online' | 'site_desatualizado';
-export type Offer = 'site' | 'modernizacao' | 'agendamento' | 'outra' | 'nenhum';
-export type Status = 'novo' | 'aprovado' | 'fila' | 'enviado' | 'respondeu' | 'fechou' | 'descartado' | 'nao_contatar';
-export type NegState = '' | 'agendada' | 'ativa' | 'pausada';
+// Radar de sites: tipos da API e funções puras (testadas em __tests__/radar.test.ts).
+// O servidor (nexo-api) busca as empresas no Google, confere o site, pesquisa, monta o protótipo e envia; aqui só mostramos, filtramos e editamos.
+export type SiteStatus = 'pendente' | 'sem_site' | 'so_redes' | 'fora_do_ar' | 'ultrapassado' | 'ok';
+export type Status = 'novo' | 'preparando' | 'pronto' | 'enviado' | 'respondeu' | 'negociando' | 'fechou' | 'perdido' | 'descartado' | 'nao_contatar';
 export type PillTone = 'ia' | 'gold' | 'mute' | 'red' | 'green';
-export type Channel = 'whatsapp' | 'email';
 
-export type Company = {
-  id: string; company: string; domain?: string | null; url?: string | null; snippet?: string | null; address?: string | null; segment?: string | null;
-  email?: string | null; phone?: string | null; whatsapp?: string | null;
-  score: number; reason?: string | null; subject?: string | null; message?: string | null; note?: string | null;
-  status: Status; channel?: Channel | null; negState?: NegState | null; nextReplyAt?: number; lastInAt?: number; lastOutAt?: number; resumes?: number;
-  offerType?: Offer | null; needs: Need[]; needNote?: string | null; hasSite: boolean; siteSignals?: string | null;
-  logoUrl?: string | null; photos: string[]; themeColor?: string | null; demoUrl?: string | null;
-  profile?: string | null; objection?: string | null; stage?: string | null; figures?: string | null;
+export type ProspectSummary = {
+  id: string; name: string; nicho?: string | null; bairro?: string | null; cidade?: string | null; address?: string | null;
+  phone?: string | null; whatsapp?: string | null; website?: string | null; rating?: number | null; reviews: number; inBairro: boolean;
+  siteStatus: SiteStatus; siteScore: number; siteIssues: string[]; status: Status; searchId?: string; photo?: string | null; photoCount: number;
+  prepared: boolean; error?: string | null; createdAt: number; updatedAt: number; sentAt?: number; repliedAt?: number;
 };
-export type NegItem = { id: string; company: string; state: NegState; stage?: string | null; nextReplyAt: number; lastInAt: number; lastOutAt: number; pausedAt: number; resumes: number };
+export type Service = { name: string; price?: string | null };
+export type PhotoView = { url: string; source: 'site' | 'google-empresa' | 'google'; author?: string | null };
+export type ConvMsg = { w: 'c' | 's' | 'h'; text: string; at: number };
+export type Prospect = ProspectSummary & {
+  mapsUrl?: string | null; hours?: string | null; summary?: string | null; headline?: string | null; subheadline?: string | null; about?: string | null;
+  highlights: string[]; services: Service[]; instagram?: string | null; facebook?: string | null; email?: string | null; message?: string | null; notes?: string | null;
+  researchedAt: number; agentId?: string | null; convId?: string | null; prototypeUrl?: string | null; photos: PhotoView[];
+  conversation?: { id: string; handoff: boolean; msgs: ConvMsg[] };
+};
+export type PriceItem = { name: string; description: string; cents: number; price: string };
 export type RadarConfig = {
-  location: string; problems: Need[]; segments: string[]; segment: string; offer: string; terms: string;
-  auto: boolean; autoContact: boolean; firstContact: Channel; agentId?: string | null; everyMin: number; maxPerRun: number; nextRunAt: number;
+  agentId?: string | null; agency: string; sender: string; prices: PriceItem[]; pitch: string; priceInFirstMessage: boolean;
+  dailyLimit: number; startHour: number; endHour: number; days: number[];
 };
+export type AgentView = { id: string; name: string; connected: boolean; active: boolean; phone?: string | null };
+export type Search = { id: string; cidade: string; bairro?: string | null; nicho: string; status: 'running' | 'done' | 'error'; error?: string | null; found: number; added: number; noSite: number; outdated: number; ok: number; skipped: number; at: number; doneAt?: number };
+/** Chamadas ao Google Places no mês e o teto (abaixo da cota gratuita): text = páginas de busca, photo = fotos, details = atualização de fotos. */
+export type GoogleUsage = { month: string; text: { used: number; limit: number }; photo: { used: number; limit: number }; details: { used: number; limit: number } };
+export const usageLeft = (u: { used: number; limit: number }) => (u.limit > 0 ? Math.max(0, u.limit - u.used) : Infinity);
+/** "12 de 900" */
+export const usageText = (u: { used: number; limit: number }) => (u.limit > 0 ? `${u.used} de ${u.limit}` : `${u.used} (sem teto)`);
 export type RadarOverview = {
-  config: RadarConfig;
-  status: { running: boolean; lastRun?: string | null; lastRunAt: number; nextRunAt: number; searchOn: boolean };
-  whatsapp: { provider: string; official: boolean; agentId?: string | null; agentName?: string | null; agentConnected: boolean; publicNumber?: string };
-  limits: { maxPerDay: number; sentToday: number; whatsappFirstPerDay: number; contactGapMs: number };
-  stats: { found: number; noNeed: number; discarded: number; pending: number; contacted: number; replied: number; negotiating: number; closed: number };
-  companies: Company[];
-  problemTypes: { id: Need; label: string }[];
-  negotiation: { activeId: string | null; items: NegItem[] };
+  provider: { search: string; simulated: boolean; ai: 'claude' | 'groq' | 'regras'; whatsapp: string; googleUsage?: GoogleUsage };
+  config: RadarConfig; agents: AgentView[]; agent: AgentView | null;
+  limits: { perDay: number; sentToday: number; window: string; openNow: boolean };
+  searches: Search[];
+  stats: Record<'total' | 'sem_site' | 'so_redes' | 'fora_do_ar' | 'ultrapassado' | 'ok' | 'pronto' | 'enviado' | 'respondeu' | 'negociando' | 'fechou', number>;
+  prospects: ProspectSummary[];
 };
 
-export const ALL_NEEDS: Need[] = ['sem_site', 'agendamento_online', 'site_desatualizado'];
-export const NEED_LABEL: Record<Need, string> = { sem_site: 'Sem site', agendamento_online: 'Agenda só pelo WhatsApp', site_desatualizado: 'Site desatualizado' };
-export const OFFER_LABEL: Record<Offer, string> = { site: 'Criar um site', modernizacao: 'Modernizar o site', agendamento: 'Página de agendamento', outra: 'Outra oportunidade', nenhum: 'Nada a oferecer' };
+export const SITE_LABEL: Record<SiteStatus, [string, PillTone]> = {
+  pendente: ['Conferindo o site…', 'mute'], sem_site: ['Sem site', 'red'], so_redes: ['Só redes sociais', 'red'], fora_do_ar: ['Site fora do ar', 'red'],
+  ultrapassado: ['Site ultrapassado', 'gold'], ok: ['Site em dia', 'green'],
+};
 export const STATUS_LABEL: Record<Status, [string, PillTone]> = {
-  novo: ['Para contatar', 'mute'], aprovado: ['Aprovada', 'mute'], fila: ['Na fila', 'gold'], enviado: ['Contatada', 'ia'], respondeu: ['Respondeu', 'green'],
-  fechou: ['Fechou', 'green'], descartado: ['Descartada', 'red'], nao_contatar: ['Não contatar', 'red'],
+  novo: ['Nova', 'mute'], preparando: ['IA pesquisando…', 'ia'], pronto: ['Pronta para enviar', 'ia'], enviado: ['Mensagem enviada', 'ia'], respondeu: ['Respondeu', 'green'],
+  negociando: ['Em negociação', 'green'], fechou: ['Fechou', 'green'], perdido: ['Perdida', 'mute'], descartado: ['Descartada', 'mute'], nao_contatar: ['Não contatar', 'red'],
 };
-export const NEG_LABEL: Record<Exclude<NegState, ''>, [string, PillTone]> = { agendada: ['Resposta agendada', 'gold'], ativa: ['Em atendimento', 'green'], pausada: ['Pausada', 'mute'] };
 
-export type Filter = 'all' | 'pending' | 'contacted' | 'replied' | 'negotiating' | 'closed' | 'discarded';
-export const FILTERS: [Filter, string][] = [['all', 'Todas'], ['pending', 'Para contatar'], ['contacted', 'Contatadas'], ['replied', 'Responderam'], ['negotiating', 'Em negociação'], ['closed', 'Fecharam'], ['discarded', 'Descartadas']];
+export type Filter = 'oportunidades' | 'sem_site' | 'ultrapassado' | 'prontas' | 'enviadas' | 'responderam' | 'fechadas' | 'descartadas' | 'todas';
+export const FILTERS: [Filter, string][] = [
+  ['oportunidades', 'Oportunidades'], ['sem_site', 'Sem site'], ['ultrapassado', 'Site ruim'], ['prontas', 'Prontas'], ['enviadas', 'Enviadas'],
+  ['responderam', 'Responderam'], ['fechadas', 'Fechadas'], ['descartadas', 'Descartadas'], ['todas', 'Todas'],
+];
+const SENT: Status[] = ['enviado', 'respondeu', 'negociando', 'fechou', 'perdido'];
+const OUT: Status[] = ['descartado', 'nao_contatar'];
+/** Precisa de site novo? (sem site, só redes, fora do ar ou ultrapassado) */
+export const needsSite = (p: Pick<ProspectSummary, 'siteStatus'>) => p.siteStatus !== 'ok' && p.siteStatus !== 'pendente';
 
-/** Mesmas regras dos números do servidor (stats). */
-export function matches(c: Company, f: Filter): boolean {
+export function matches(p: ProspectSummary, f: Filter): boolean {
   switch (f) {
-    case 'pending': return c.status === 'novo' || c.status === 'aprovado';
-    case 'contacted': return c.status === 'enviado' || c.status === 'respondeu' || c.status === 'fechou';
-    case 'replied': return c.status === 'respondeu' || c.status === 'fechou';
-    case 'negotiating': return c.status === 'respondeu' && !!c.negState;
-    case 'closed': return c.status === 'fechou';
-    case 'discarded': return c.status === 'descartado';
+    case 'oportunidades': return needsSite(p) && !OUT.includes(p.status) && !SENT.includes(p.status);
+    case 'sem_site': return (p.siteStatus === 'sem_site' || p.siteStatus === 'so_redes') && !OUT.includes(p.status);
+    case 'ultrapassado': return (p.siteStatus === 'ultrapassado' || p.siteStatus === 'fora_do_ar') && !OUT.includes(p.status);
+    case 'prontas': return p.status === 'pronto';
+    case 'enviadas': return SENT.includes(p.status);
+    case 'responderam': return p.status === 'respondeu' || p.status === 'negociando';
+    case 'fechadas': return p.status === 'fechou';
+    case 'descartadas': return OUT.includes(p.status) || p.status === 'perdido';
     default: return true;
   }
 }
+export const count = (list: ProspectSummary[], f: Filter) => list.filter((p) => matches(p, f)).length;
+export const alreadySent = (s: Status) => SENT.includes(s) || s === 'nao_contatar';
 
-/** Ainda dá para contatar (nunca foi contatada, não pediu para sair, não foi descartada)? */
-export const canContact = (c: Company) => c.status === 'novo' || c.status === 'aprovado';
-export const hasEmail = (c: Company) => !!c.email;
-export const hasWhatsapp = (c: Company) => !!c.whatsapp;
-/** Há esboço para gerar? (a empresa tem alguma necessidade identificada) */
-export const canPreview = (c: Company) => !!c.offerType && c.offerType !== 'nenhum';
-
-/** "agora", "em 3 min", "em 1 h 20 min". */
-export function eta(ms: number, now = Date.now()): string {
-  const diff = ms - now;
-  if (diff <= 30_000) return 'agora';
-  const mins = Math.round(diff / 60_000);
-  if (mins < 1) return 'em menos de 1 min';
-  if (mins < 60) return `em ${mins} min`;
-  const h = Math.floor(mins / 60), r = mins % 60;
-  return r ? `em ${h} h ${r} min` : `em ${h} h`;
-}
-
-/** Texto de erro do formulário de pesquisa, ou '' se está tudo certo. */
-export function searchError(location: string, problems: string[]): string {
-  if (!location.trim()) return 'Informe a localização (cidade ou região).';
-  if (!problems.length) return 'Marque pelo menos um tipo de problema.';
+/** Texto de erro do formulário de busca, ou '' se está tudo certo. */
+export function searchError(cidade: string, nicho: string): string {
+  if (cidade.trim().length < 2) return 'Informe a cidade.';
+  if (nicho.trim().length < 2) return 'Informe o nicho (por exemplo: barbearia, dentista, pizzaria).';
   return '';
 }
 
-export const toggle = <T extends string>(list: T[], v: T): T[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+export const NICHOS = ['Barbearia', 'Salão de beleza', 'Dentista', 'Clínica de estética', 'Pizzaria', 'Restaurante', 'Academia', 'Oficina mecânica', 'Pet shop', 'Advocacia', 'Contabilidade', 'Imobiliária'];
+
+/** "Barbearia em Batel, Curitiba" */
+export const searchLabel = (s: Pick<Search, 'nicho' | 'bairro' | 'cidade'>) => `${s.nicho} em ${s.bairro ? `${s.bairro}, ` : ''}${s.cidade}`;
+
+/** Nota do Google: "4,8 ★ (213)" ou ''. */
+export const ratingText = (r?: number | null, n = 0) => (r ? `${r.toFixed(1).replace('.', ',')} ★${n ? ` (${n})` : ''}` : '');
+
+/** Preço digitado ("1500", "1.500,00", "R$ 900") em centavos; null se não for um preço. */
+export function parsePrice(v: string): number | null {
+  const t = v.replace(/r\$|\s/gi, '');
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$|^\d+(,\d{1,2})?$/.test(t)) return Math.round(parseFloat(t.replace(/\./g, '').replace(',', '.')) * 100);
+  if (/^\d+\.\d{1,2}$/.test(t)) return Math.round(parseFloat(t) * 100);
+  return null;
+}
+export const money = (cents: number) => `R$ ${Math.floor(cents / 100).toLocaleString('pt-BR')},${String(cents % 100).padStart(2, '0')}`;
+/** Preço de serviço do protótipo: vazio ou no formato R$ 120,00. */
+export const priceOk = (v?: string | null) => !v || !v.trim() || /R\$ ?\d{1,3}(\.\d{3})*(,\d{2})?/.test(v);
+
+/** O que falta para poder enviar a primeira mensagem (lista vazia = pode enviar). */
+export function blockers(p: Prospect, o: Pick<RadarOverview, 'agent' | 'limits'>): string[] {
+  const out: string[] = [];
+  if (!p.prepared) out.push('Mande para a IA de vendas: ela pesquisa e monta o protótipo.');
+  if (!p.whatsapp) out.push('Esta empresa não tem WhatsApp conhecido. Informe o número, se tiver.');
+  if (!o.agent) out.push('Escolha o agente de vendas na configuração do Radar.');
+  else if (!o.agent.connected) out.push(`Conecte o WhatsApp do agente ${o.agent.name}.`);
+  else if (!o.agent.active) out.push(`Inicie o atendimento do agente ${o.agent.name} (ele responde quando a empresa escrever de volta).`);
+  if (!o.limits.openNow) out.push(`Fora do horário comercial (${o.limits.window}).`);
+  if (o.limits.sentToday >= o.limits.perDay) out.push(`Limite de ${o.limits.perDay} primeiros contatos por dia atingido.`);
+  if (!p.message?.trim()) out.push('Escreva a mensagem.');
+  return out;
+}
 
 /** Data e hora curtas, no fuso do aparelho: "03/03, 10:00". */
-export const when = (ms: number): string => (ms ? new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
-
-/** Linha com os contatos achados, na ordem WhatsApp, e-mail, telefone. */
-export function contactLine(c: Company, fmt: (n?: string | null) => string): string {
-  const parts: string[] = [];
-  if (c.whatsapp) parts.push(`WhatsApp ${fmt(c.whatsapp)}`);
-  if (c.email) parts.push(c.email);
-  if (!c.whatsapp && c.phone) parts.push(`Tel. ${fmt(c.phone)}`);
-  return parts.length ? parts.join(' · ') : 'Sem contato';
-}
+export const when = (ms?: number) => (ms ? new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');

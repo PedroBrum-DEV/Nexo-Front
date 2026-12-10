@@ -5,7 +5,6 @@ Versão nativa do painel (iOS e Android), com versão web (mesmo código, `npm r
 ## Rodar no celular (Expo Go)
 
 ```bash
-cd mobile
 npm install
 npx expo start        # leia o QR code com o Expo Go (iOS: câmera; Android: app Expo Go)
 ```
@@ -109,3 +108,7 @@ O QR de demonstração é ilustrativo. Com a API ligada, o QR vem do WhatsApp (a
 Pronto no app: aviso de offline/erro (`NetworkBanner`), renovação automática do token, tela de erro/vazio, testes (`npm test`, 21), acessibilidade validada com axe (`e2e/`).
 **Ainda sem tela** (o back-end já oferece a API): atendimento humano, busca/filtros/exportação, central de notificações, exceções/feriados, uso/custo de IA, registro do token de push. As telas Conversas, Estatísticas e Relatórios ainda usam dados de exemplo; ligá-las a `/api/agents/:id/conversations`, `/api/conversations/:id` e `/api/stats/weekly` é o próximo passo.
 Testado de ponta a ponta contra o back-end Java: cadastro, criar agente, conectar (WhatsApp simulado), iniciar.
+
+## Radar de sites
+
+Menu **Radar** (só para as contas liberadas em `RADAR_ACCOUNTS` no servidor): busque por cidade, bairro e nicho; o servidor separa as empresas sem site, só com Instagram, com o site fora do ar ou ultrapassado. Em cada empresa, **Mandar para a IA de vendas** pesquisa o site, junta as fotos reais, monta o protótipo e escreve a primeira mensagem. Você revisa, ajusta e só então **aprova e envia** pelo WhatsApp do agente de vendas. As respostas viram conversa no agente, com a sua tabela de preços.

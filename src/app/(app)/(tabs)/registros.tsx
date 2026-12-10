@@ -6,6 +6,7 @@ import { useApp } from '../../../lib/store';
 import { useTheme } from '../../../lib/ThemeContext';
 import { useLayout } from '../../../lib/layout';
 import { KIND, conversations, type Req } from '../../../lib/data';
+import { live } from '../../../lib/api';
 import { Button, Card, Chip, Chips, Divider, Empty, ErrorState, Pill, Reveal, Segmented, Skeleton, T } from '../../../components/ui';
 import { Screen } from '../../../components/Screen';
 
@@ -13,13 +14,16 @@ function RequestRow({ r, i }: { r: Req; i: number }) {
   const { resolve, reopen, openBase } = useApp();
   const { wide } = useLayout();
   const done = r.status === 'done';
-  const c = conversations.find((x) => x.id === r.conv);
+  // conversa de onde veio o registro: com a API, pelo agente e id que o servidor manda; na demonstração, pelos dados de exemplo
+  const demo = conversations.find((x) => x.id === r.conv);
+  const target = live ? (r.agentId && r.conv ? { id: r.agentId, cid: r.conv } : null) : demo ? { id: demo.agent, cid: demo.id } : null;
+  const same = r.text.trim().toLowerCase() === r.title.trim().toLowerCase() || r.text.trim().toLowerCase().startsWith(r.title.trim().toLowerCase().replace(/[.?!]+$/, ''));
   const actions = done ? <View style={{ flex: 1 }}><Button label="Reabrir" variant="secondary" small onPress={() => reopen(r.id)} /></View> : (
     <>
       <View style={{ flex: 1 }}>
         {r.kind === 'pergunta'
           ? <Button label="Responder" small onPress={() => openBase(r.id)} hint="Abre as instruções do agente para escrever a resposta" />
-          : <Button label="Ver conversa" small onPress={() => c && router.push({ pathname: '/agente/[id]/conversa/[cid]', params: { id: c.agent, cid: c.id } })} />}
+          : <Button label="Ver conversa" small disabled={!target} onPress={() => target && router.push({ pathname: '/agente/[id]/conversa/[cid]', params: target })} />}
       </View>
       <View style={{ flex: 1 }}><Button label="Resolver" variant="secondary" small onPress={() => resolve(r.id)} /></View>
     </>
@@ -34,7 +38,7 @@ function RequestRow({ r, i }: { r: Req; i: number }) {
             <Divider />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 24, paddingVertical: 20, paddingHorizontal: 24 }}>
               <View style={{ width: 170, gap: 6 }}>{kindPill}{r.n > 1 && <T v="caption" c="muted" num>{r.n} ocorrências</T>}</View>
-              <View style={{ flex: 1, gap: 2 }}><T v="title" style={{ fontSize: 17 }}>{r.title}</T><T v="small" c="muted" numberOfLines={2}>{r.text}</T></View>
+              <View style={{ flex: 1, gap: 2 }}><T v="title" style={{ fontSize: 17 }}>{same ? r.text : r.title}</T>{same ? null : <T v="small" c="muted" numberOfLines={2}>{r.text}</T>}</View>
               <T v="caption" c="muted" style={{ width: 90 }}>{r.when}</T>
               <View style={{ flexDirection: 'row', gap: 8, width: 300 }}>{actions}</View>
             </View>
@@ -43,8 +47,8 @@ function RequestRow({ r, i }: { r: Req; i: number }) {
           // celular: um cartão por registro, com o essencial em ordem de leitura
           <Card style={{ gap: 10 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>{kindPill}{r.n > 1 && <T v="label" c="goldDeep" num>{r.n} ocorrências</T>}</View>
-            <T v="title">{r.title}</T>
-            <T c="muted">{r.text}</T>
+            <T v="title">{same ? r.text : r.title}</T>
+            {same ? null : <T c="muted">{r.text}</T>}
             <T v="caption" c="muted">{r.when}</T>
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>{actions}</View>
           </Card>

@@ -3,6 +3,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from '
 import { useEffect } from 'react';
 import { router, usePathname } from 'expo-router';
 import { useAuth } from '../lib/auth';
+import { live } from '../lib/api';
 import { useApp } from '../lib/store';
 import { useNotifs } from '../lib/notifs';
 import { color, radius, themed } from '../lib/theme';
@@ -20,7 +21,7 @@ const ITEMS: { label: string; path: string; icon: IconName; match: (p: string) =
   { label: 'Avisos', path: '/avisos', icon: 'bell', match: (p) => p.startsWith('/avisos') },
   { label: 'Registros', path: '/registros', icon: 'list', match: (p) => p.startsWith('/registros') },
   { label: 'Agentes', path: '/agentes', icon: 'cpu', match: (p) => p.startsWith('/agente') },
-  { label: 'Radar', path: '/radar', icon: 'target', match: (p) => p.startsWith('/radar') },
+  { label: 'Radar', path: '/radar', icon: 'target', match: (p) => p.startsWith('/radar') },   // só aparece para contas com o Radar liberado
   { label: 'Relatórios', path: '/relatorios', icon: 'bar-chart-2', match: (p) => p.startsWith('/relatorios') },
   { label: 'Conta', path: '/conta', icon: 'user', match: (p) => p.startsWith('/conta') || p.startsWith('/privacidade') || p.startsWith('/sessoes') },
 ];
@@ -37,7 +38,9 @@ export default function Sidebar() {
   const open = requests.filter((r) => r.status === 'open').length;
   const { unread } = useNotifs();
   const shown = user?.type === 'cnpj' ? user.company || user.name : user?.name || '';
-  const idx = ITEMS.findIndex((it) => it.match(pathname));
+  // com a API, o Radar só aparece para as contas liberadas no servidor (RADAR_ACCOUNTS)
+  const items = ITEMS.filter((it) => it.path !== '/radar' || !live || !!user?.features?.radar);
+  const idx = items.findIndex((it) => it.match(pathname));
   const y = useSharedValue(Math.max(idx, 0) * (ROW + GAP));
   const vis = useSharedValue(idx >= 0 ? 1 : 0);
   useEffect(() => {
@@ -57,7 +60,7 @@ export default function Sidebar() {
       </Pressable>
       <View style={{ gap: GAP }} accessibilityRole="navigation" accessibilityLabel="Menu principal">
         <Animated.View style={[s.hl, hl]} pointerEvents="none" importantForAccessibility="no-hide-descendants" aria-hidden><View style={s.bar} /></Animated.View>
-        {ITEMS.map((it, i) => {
+        {items.map((it, i) => {
           const on = i === idx;
           return (
             <Pressable key={it.path} onPress={() => router.navigate(it.path as never)} accessibilityRole="link" accessibilityState={{ selected: on }} accessibilityLabel={it.label} {...({ 'aria-current': on ? 'page' : undefined } as object)}
