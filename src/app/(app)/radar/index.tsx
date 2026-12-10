@@ -119,7 +119,7 @@ export default function Radar() {
   if (!live) {
     return (
       <Screen back onBack={() => router.navigate('/')} title="Radar de sites" width={1100}>
-        <Empty title="O Radar procura empresas de verdade" text="Ligue o app ao servidor (EXPO_PUBLIC_API_URL). O servidor busca empresas no Google por cidade, bairro e nicho, confere o site de cada uma e a IA de vendas monta um protótipo e a mensagem." />
+        <Empty title="O Radar procura empresas de verdade" text="Ligue o app ao servidor (EXPO_PUBLIC_API_URL). O servidor busca empresas no mapa (OpenStreetMap, grátis, ou Google) por cidade, bairro e nicho, confere o site de cada uma e a IA de vendas monta um protótipo e a mensagem." />
       </Screen>
     );
   }
@@ -135,7 +135,7 @@ export default function Radar() {
   const searchCard = (
     <Card style={{ gap: 14, flex: wide ? 1 : undefined }}>
       <SectionTitle>Buscar empresas</SectionTitle>
-      <T v="small" c="muted">O Radar procura no Google e separa quem não tem site, só tem Instagram, está com o site fora do ar ou ultrapassado.</T>
+      <T v="small" c="muted">O Radar procura no mapa e separa quem não tem site, só tem Instagram, está com o site fora do ar ou ultrapassado.</T>
       <View style={wide ? { flexDirection: 'row', gap: 12 } : { gap: 12 }}>
         <View style={{ flex: 1 }}><TextField label="Cidade" value={cidade} onChangeText={setCidade} placeholder="Curitiba" autoCapitalize="words" returnKeyType="next" /></View>
         <View style={{ flex: 1 }}><TextField label="Bairro (opcional)" value={bairro} onChangeText={setBairro} placeholder="Batel" autoCapitalize="words" returnKeyType="next" /></View>
@@ -158,7 +158,8 @@ export default function Radar() {
       {!data && !error ? <View style={{ gap: 12 }}><Skeleton h={22} w="40%" /><Skeleton h={16} w="80%" /><Skeleton h={16} w="60%" /></View> : null}
       {data ? (
         <>
-          {data.provider.simulated && <Notice title="Busca em modo simulado">As empresas são fictícias. Para buscar empresas de verdade (dentro da cota gratuita do Google), defina GOOGLE_PLACES_API_KEY no servidor.</Notice>}
+          {data.provider.simulated && <Notice title="Busca em modo simulado">As empresas são fictícias. Para buscar empresas de verdade sem custo e sem cadastro, defina RADAR_PROVIDER=openstreetmap no servidor.</Notice>}
+          {data.provider.search === 'openstreetmap' && <Notice title="Busca no mapa aberto (grátis)">As empresas vêm do OpenStreetMap, um mapa feito por voluntários: nem todas estão lá e muitas não têm telefone. Quando faltar, o WhatsApp é procurado no site da empresa ao preparar; se não achar, informe o número na página da empresa.</Notice>}
           {gu && usageLeft(gu.photo) === 0 ? <Notice title="Fotos do Google do mês esgotadas">Os protótipos continuam com as fotos do site da empresa; as do Google voltam no dia 1º. Nada é cobrado.</Notice> : null}
           {data.provider.ai === 'regras' && <Notice title="IA de vendas sem modelo de linguagem">Sem chave de IA no servidor, a pesquisa usa só o que está escrito no site e as respostas das empresas vão direto para você.</Notice>}
           {setupMissing && !settings && (

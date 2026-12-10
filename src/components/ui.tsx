@@ -5,7 +5,7 @@ import Animated, { Easing, FadeIn, FadeInDown, FadeOut, interpolateColor, useAni
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { color, radius, space, themed, TOUCH, type, type ColorName, type TypeName } from '../lib/theme';
+import { color, font, getScheme, radius, space, themed, TOUCH, type, type ColorName, type TypeName } from '../lib/theme';
 import { initials } from '../lib/format';
 import { useLayout } from '../lib/layout';
 import { useTheme } from '../lib/ThemeContext';
@@ -21,8 +21,13 @@ export const haptic = {
 
 // ---------- texto ----------
 type TProps = { v?: TypeName; c?: ColorName; num?: boolean; children?: ReactNode; style?: StyleProp<TextStyle> } & Omit<React.ComponentProps<typeof Text>, 'style'>;
+// fontWeight vira a família certa (a Instrument Sans tem um arquivo por peso; sem isso o navegador "engorda" a letra)
+const WEIGHT: Record<string, string> = { '400': font.regular, normal: font.regular, '500': font.medium, '600': font.semibold, '700': font.bold, bold: font.bold, '800': font.bold, '900': font.bold };
 export function T({ v = 'body', c = 'ink', num, style, children, ...rest }: TProps) { useTheme();
-  return <Text {...rest} style={[type[v], { color: color[c] }, num && { fontVariant: ['tabular-nums'] }, style]}>{children}</Text>;
+  const flat = StyleSheet.flatten(style) as TextStyle | undefined;
+  let fix: TextStyle | null = null;
+  if (flat?.fontWeight && !flat.fontFamily && type[v].fontFamily !== font.serif) fix = { fontFamily: WEIGHT[String(flat.fontWeight)] ?? type[v].fontFamily, fontWeight: undefined };
+  return <Text {...rest} style={[type[v], { color: color[c] }, num && { fontVariant: ['tabular-nums'] }, flat, fix]}>{children}</Text>;
 }
 
 export function Icon({ name, size = 20, c = 'ink' }: { name: React.ComponentProps<typeof Feather>['name']; size?: number; c?: ColorName }) { useTheme();
@@ -47,15 +52,15 @@ export function Tap({ style, scale = 0.96, disabled, onPressIn, onPressOut, hitS
 }
 
 // ---------- botões: mesmo formato em todas as telas ----------
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'gold';
 export function Button({ label, onPress, variant = 'primary', disabled, loading, full = true, small, icon, hint }: {
   label: string; onPress?: () => void; variant?: Variant; disabled?: boolean; loading?: boolean; full?: boolean; small?: boolean; icon?: React.ComponentProps<typeof Feather>['name']; hint?: string;
 }) {
   useTheme();
   const [down, setDown] = useState(false);
   const off = disabled || loading;
-  const bg = variant === 'primary' ? (down ? color.primaryPressed : color.primary) : variant === 'danger' ? color.danger : down ? color.subtle : 'transparent';
-  const fg: ColorName = variant === 'primary' || variant === 'danger' ? 'onPrimary' : variant === 'ghost' ? 'deep' : 'ink';
+  const bg = variant === 'primary' ? (down ? color.primaryPressed : color.primary) : variant === 'gold' ? (down ? color.goldDeep : color.gold) : variant === 'danger' ? color.danger : down ? color.subtle : variant === 'secondary' ? color.subtle : 'transparent';
+  const fg: ColorName = variant === 'gold' ? 'onGold' : variant === 'primary' || variant === 'danger' ? 'onPrimary' : variant === 'ghost' ? 'deep' : 'ink';
   return (
     <Tap
       accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: !!off, busy: !!loading }}
@@ -177,7 +182,7 @@ export function Check({ checked, onChange, label }: { checked: boolean; onChange
 const TONES = themed(() => ({ ia: [color.soft, color.deep], gold: [color.goldSoft, color.goldDeep], mute: [color.subtle, color.muted], red: [color.dangerSoft, color.danger], green: [color.successSoft, color.success] }) as const);
 export type Tone = keyof typeof TONES;
 export function Pill({ tone = 'ia', children }: { tone?: Tone; children: ReactNode }) { useTheme();
-  return <View style={{ alignSelf: 'flex-start', backgroundColor: TONES[tone][0], paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill }}><Text style={[type.caption, { color: TONES[tone][1], fontWeight: '600' }]}>{children}</Text></View>;
+  return <View style={{ alignSelf: 'flex-start', backgroundColor: TONES[tone][0], paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill }}><Text style={[type.caption, { color: TONES[tone][1], fontFamily: font.semibold }]}>{children}</Text></View>;
 }
 export function Divider() { useTheme(); return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: color.line }} />; }
 export function Avatar({ name, size = 40 }: { name: string; size?: number }) { useTheme();
@@ -193,18 +198,25 @@ export function LinkButton({ label, onPress, c = 'primary' }: { label: string; o
   return <Tap accessibilityRole="link" onPress={onPress} style={{ minHeight: 44, justifyContent: 'center' }} scale={0.98}><T v="label" c={c}>{label}</T></Tap>;
 }
 
-// ---------- cartão: no computador é uma superfície branca sobre o fundo do painel; no celular é só um agrupador ----------
-export function Card({ children, style, pad, hover }: { children: ReactNode; style?: StyleProp<ViewStyle>; pad?: number; hover?: boolean }) {
+// ---------- cartão: superfície em camada sobre o azul-noite, com um fio de luz na borda de cima ----------
+export function Card({ children, style, pad, hover, glow }: { children: ReactNode; style?: StyleProp<ViewStyle>; pad?: number; hover?: boolean; glow?: 'gold' | 'blue' }) {
   const { wide } = useLayout();
   useTheme();
   const h = useSharedValue(0);
-  // valores simples, lidos aqui: o `color` é um objeto mutado e a thread de animação guardaria uma cópia antiga dele (borda clara no escuro)
-  const from = color.line, to = color.borderHover;
-  const a = useAnimatedStyle(() => ({ transform: [{ translateY: -3 * h.get() }], borderColor: interpolateColor(h.get(), [0, 1], [from, to]) }), [from, to]);
-  const base: ViewStyle = { backgroundColor: color.bg, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: pad ?? (wide ? 24 : 20), shadowColor: '#0A2A40', shadowOpacity: 0.04, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } };
+  const dark = getScheme() === 'dark';
+  // valores simples, lidos aqui: o `color` é um objeto mutado e a thread de animação guardaria uma cópia antiga dele
+  const from = glow === 'gold' ? 'rgba(232,184,76,0.28)' : color.line, to = glow === 'gold' ? 'rgba(232,184,76,0.55)' : color.borderHover;
+  const a = useAnimatedStyle(() => ({ transform: [{ translateY: -2 * h.get() }], borderColor: interpolateColor(h.get(), [0, 1], [from, to]) }), [from, to]);
+  const base: ViewStyle = {
+    backgroundColor: color.bg, borderRadius: radius.lg, borderWidth: 1, borderColor: from, padding: pad ?? (wide ? 24 : 18),
+    ...(dark ? { borderTopColor: glow === 'gold' ? 'rgba(232,184,76,0.45)' : '#28395A' } : null),
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: dark ? (glow === 'gold' ? '0 24px 60px -28px rgba(232,184,76,0.35), 0 1px 0 0 rgba(255,255,255,0.02) inset' : '0 18px 40px -24px rgba(0,0,0,0.65)') : '0 2px 8px rgba(10,42,64,0.05)' } as object)
+      : { shadowColor: '#000', shadowOpacity: dark ? 0.35 : 0.05, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 3 }),
+  };
   if (!hover) return <View style={[base, style]}>{children}</View>;
   return (
-    <Pressable onHoverIn={() => h.set(withTiming(1, { duration: 260, easing: EASE_OUT }))} onHoverOut={() => h.set(withTiming(0, { duration: 320, easing: EASE_OUT }))} style={style as StyleProp<ViewStyle>}>
+    <Pressable onHoverIn={() => h.set(withTiming(1, { duration: 220, easing: EASE_OUT }))} onHoverOut={() => h.set(withTiming(0, { duration: 300, easing: EASE_OUT }))} style={style as StyleProp<ViewStyle>}>
       <Animated.View style={[base, { flex: 1 }, a]}>{children}</Animated.View>
     </Pressable>
   );
@@ -230,7 +242,7 @@ export function Skeleton({ h = 16, w = '100%' as number | `${number}%` }: { h?: 
   const reduced = useReducedMotion();
   useEffect(() => { if (!reduced) o.set(withRepeat(withSequence(withTiming(0.5, { duration: 700 }), withTiming(1, { duration: 700 })), -1)); }, [reduced, o]);
   const a = useAnimatedStyle(() => ({ opacity: o.get() }));
-  return <Animated.View style={[{ height: h, width: w, borderRadius: 6, backgroundColor: color.line }, a]} />;
+  return <Animated.View style={[{ height: h, width: w, borderRadius: 8, backgroundColor: color.subtle }, a]} />;
 }
 // Texto solto vira <T>: no celular, texto fora de <Text> derruba a tela; no web, sai com a fonte e a cor erradas.
 export function Notice({ title, children }: { title: string; children?: ReactNode }) { useTheme();
@@ -262,28 +274,28 @@ export { FadeIn };
 const s = themed(() => StyleSheet.create({
   btn: { minHeight: TOUCH, paddingHorizontal: 20, borderRadius: radius.md, borderWidth: 1, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   btnSmall: { minHeight: 44, paddingHorizontal: 16 },
-  input: { minHeight: TOUCH, borderRadius: radius.md, borderWidth: 1.5, borderColor: color.line, backgroundColor: color.bg, flexDirection: 'row', alignItems: 'center', paddingLeft: 14 },
-  inputText: { flex: 1, minHeight: TOUCH - 3, paddingRight: 14, fontSize: 16, lineHeight: 22, color: color.ink, fontWeight: '500', ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
+  input: { minHeight: TOUCH, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.subtle, flexDirection: 'row', alignItems: 'center', paddingLeft: 14 },
+  inputText: { flex: 1, minHeight: TOUCH - 3, paddingRight: 14, fontSize: 16, lineHeight: 22, color: color.ink, fontFamily: font.medium, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
   eye: { width: TOUCH, height: TOUCH - 3, alignItems: 'center', justifyContent: 'center' },
   seg: { flexDirection: 'row', backgroundColor: color.subtle, borderRadius: radius.md, padding: 3, gap: 2 },
   segItem: { flex: 1, minHeight: 42, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  segOn: { backgroundColor: color.bg, borderWidth: StyleSheet.hairlineWidth, borderColor: color.line },
-  chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1, borderColor: color.line, justifyContent: 'center' },
+  segOn: { backgroundColor: color.soft, borderWidth: StyleSheet.hairlineWidth, borderColor: color.borderHover },
+  chip: { minHeight: 38, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1, borderColor: color.line, backgroundColor: color.bg, justifyContent: 'center' },
   box: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: color.muted, alignItems: 'center', justifyContent: 'center' },
   toast: { width: '100%', maxWidth: 480, flexDirection: 'row', alignItems: 'center', backgroundColor: color.toast, borderRadius: radius.md, paddingLeft: 12, paddingRight: 4, minHeight: 52, shadowColor: '#0A2A40', shadowOpacity: 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
   toastBtn: { minWidth: 44, minHeight: 44, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
 }));
 
 // ---------- movimento (curto e só onde ajuda a entender o que apareceu) ----------
-// Entrada em cascata: cada item sobe 28 px, ganha um leve zoom e aparece em 700 ms; 90 ms entre um e outro.
+// Entrada discreta: cada bloco sobe 12 px e aparece em 480 ms; 60 ms entre um e outro.
 // Só anima opacidade e transform (sem "layout animation"): no navegador esse recurso deixava os blocos em position:absolute.
 export function Reveal({ i = 0, children, style }: { i?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const reduced = useReducedMotion();
   const p = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
-    if (!reduced) p.set(withDelay(Math.min(i, 10) * 90, withTiming(1, { duration: 700, easing: Easing.bezier(0.16, 1, 0.3, 1) })));
+    if (!reduced) p.set(withDelay(Math.min(i, 8) * 60, withTiming(1, { duration: 480, easing: Easing.bezier(0.16, 1, 0.3, 1) })));
   }, [reduced, i, p]);
-  const a = useAnimatedStyle(() => ({ opacity: p.get(), transform: [{ translateY: (1 - p.get()) * 28 }, { scale: 0.985 + 0.015 * p.get() }] }));
+  const a = useAnimatedStyle(() => ({ opacity: p.get(), transform: [{ translateY: (1 - p.get()) * 12 }] }));
   return <Animated.View style={[style, a]}>{children}</Animated.View>;
 }
 

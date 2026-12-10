@@ -13,6 +13,7 @@ import { Button, Card, Count, Divider, ErrorState, Icon, LinkButton, Pill, Revea
 import { Screen } from '../../../components/Screen';
 import { BarList, Heat, WeekBars } from '../../../components/charts';
 import Onboarding from '../../../components/Onboarding';
+import OwnerPanel from '../../../components/OwnerPanel';
 
 const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : null);
 
@@ -84,22 +85,29 @@ export default function Home() {
   );
 
   return (
-    <Screen tabbed title={show ? 'Resumo' : 'Início'} width={1280} right={wide && show ? nav : undefined}>
+    <Screen tabbed title={`${new Date().getHours() < 12 ? 'Bom dia' : new Date().getHours() < 18 ? 'Boa tarde' : 'Boa noite'}${firstName ? `, ${firstName}` : ''}`} width={1280}>
       {show
         ? <T c="muted" style={{ marginTop: wide ? -16 : -4 }}>{live && agents.length > 1 ? 'Seus agentes agendaram' : `${name} agendou`} <T v="label" num>{cur.agend} {cur.agend === 1 ? 'horário' : 'horários'}</T> {w === LAST ? 'até agora nesta semana' : `na semana de ${weekLabel(w)}`}.</T>
         : <T c="muted" style={{ marginTop: wide ? -16 : -4 }}>{firstName ? `Olá, ${firstName}. ` : ''}Vamos deixar o seu atendimento no ar.</T>}
 
-      {!onboardingDismissed && <Reveal i={0}><Onboarding /></Reveal>}
-
-      {live && user?.features?.radar && (
-        <Reveal i={1}>
-          <Card style={{ gap: 12 }}>
-            <SectionTitle>Radar de sites</SectionTitle>
-            <T c="muted">Ache empresas sem site ou com site ultrapassado por cidade, bairro e nicho, e mande para a IA de vendas.</T>
-            <Button label="Abrir o Radar" icon="target" variant="secondary" small full={false} onPress={() => router.push('/radar')} />
-          </Card>
-        </Reveal>
+      {live && user?.features?.radar && <OwnerPanel wide={wide} />}
+      {!wide && (
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {([['Registros', 'list', '/registros'], ['Relatórios', 'bar-chart-2', '/relatorios'], ['Avisos', 'bell', '/avisos']] as const).map(([l, ic, path]) => (
+            <Tap key={path} onPress={() => router.navigate(path)} accessibilityRole="link" accessibilityLabel={l} style={{ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 14, borderRadius: 14, backgroundColor: color.bg, borderWidth: 1, borderColor: color.line }}>
+              <Icon name={ic} size={18} c="muted" /><T v="caption" c="muted">{l}</T>
+            </Tap>
+          ))}
+        </View>
       )}
+      {show && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginTop: wide ? 8 : 0 }}>
+          <T v="title">Atendimento da IA</T>
+          {wide ? nav : null}
+        </View>
+      )}
+
+      {!onboardingDismissed && <Reveal i={0}><Onboarding /></Reveal>}
 
       {live && !st.loaded && <Card style={{ gap: 12 }}><Skeleton h={18} w="35%" /><Skeleton h={40} w="60%" /></Card>}
       {live && st.error ? <ErrorState text={st.error} onRetry={st.reload} /> : null}

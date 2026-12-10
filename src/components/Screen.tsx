@@ -18,7 +18,7 @@ function MobileBar({ back, onBack, title }: { back?: boolean; onBack?: () => voi
   const insets = useSafeAreaInsets();
   const palette = usePalette();
   return (
-    <View style={{ backgroundColor: color.navy, paddingTop: insets.top + 10, paddingBottom: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58 + insets.top }}>
+    <View style={{ backgroundColor: color.navy, paddingTop: insets.top + 10, paddingBottom: 12, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 58 + insets.top, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)' }}>
       {back ? (
         <>
           <Tap accessibilityRole="button" accessibilityLabel="Voltar" onPress={onBack} style={{ width: 44, height: 44, marginLeft: -8, alignItems: 'center', justifyContent: 'center' }} scale={0.9}><Icon name="chevron-left" size={26} c="onNavy" /></Tap>
@@ -47,7 +47,7 @@ export function Screen({ title, right, children, footer, back, scroll = true, on
   const { scheme } = useTheme(); // ao trocar o tema o conteúdo se redesenha com as cores novas
   const [replay, setReplay] = useState(0);
   useFocusEffect(useCallback(() => { if (tabbed) setReplay((x) => x + 1); }, [tabbed])); // abas: a entrada toca de novo a cada visita
-  const bg = plain ? color.bg : color.page;
+  const bg = color.page;
   const bar = !wide && !plain && (tabbed || back); // celular: barra azul no topo
   const inBar = bar && back; // título dentro da barra
   const col = { width: '100%', maxWidth: width, alignSelf: 'center', gap: wide ? space.xl : space.lg } as const;
@@ -69,7 +69,7 @@ export function Screen({ title, right, children, footer, back, scroll = true, on
       {bar && <MobileBar back={back} onBack={onBack} title={title} />}
       {scroll ? (
         <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
-          contentContainerStyle={{ flexGrow: 1, justifyContent: center && wide ? 'center' : 'flex-start', padding: pad, paddingTop: bar ? 20 : back ? 4 : wide ? 40 : 16, paddingBottom: (footer || tabbed ? 24 : insets.bottom + 24) + (wide ? 24 : 0) }}>
+          contentContainerStyle={{ flexGrow: 1, justifyContent: center && wide ? 'center' : 'flex-start', padding: pad, paddingTop: bar ? 18 : back ? 4 : wide ? 36 : 16, paddingBottom: (footer || tabbed ? 24 : insets.bottom + 24) + (wide ? 24 : 0) }}>
           <View key={`${replay}-${scheme}`} style={col}>{body}</View>
         </ScrollView>
       ) : <View style={{ flex: 1, padding: pad }}><View style={col}>{body}</View></View>}
@@ -84,5 +84,5 @@ export function Screen({ title, right, children, footer, back, scroll = true, on
 
 const s = themed(() => StyleSheet.create({
   back: { width: 44, height: 44, marginLeft: -10, alignItems: 'center', justifyContent: 'center' },
-  footer: { paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line, backgroundColor: color.bg },
+  footer: { paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line, backgroundColor: color.navy },
 }));

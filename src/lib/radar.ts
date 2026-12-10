@@ -1,5 +1,5 @@
 // Radar de sites: tipos da API e funções puras (testadas em __tests__/radar.test.ts).
-// O servidor (nexo-api) busca as empresas no Google, confere o site, pesquisa, monta o protótipo e envia; aqui só mostramos, filtramos e editamos.
+// O servidor (nexo-api) busca as empresas no mapa (OpenStreetMap ou Google), confere o site, pesquisa, monta o protótipo e envia; aqui só mostramos, filtramos e editamos.
 export type SiteStatus = 'pendente' | 'sem_site' | 'so_redes' | 'fora_do_ar' | 'ultrapassado' | 'ok';
 export type Status = 'novo' | 'preparando' | 'pronto' | 'enviado' | 'respondeu' | 'negociando' | 'fechou' | 'perdido' | 'descartado' | 'nao_contatar';
 export type PillTone = 'ia' | 'gold' | 'mute' | 'red' | 'green';
@@ -18,11 +18,19 @@ export type Prospect = ProspectSummary & {
   highlights: string[]; services: Service[]; instagram?: string | null; facebook?: string | null; email?: string | null; message?: string | null; notes?: string | null;
   researchedAt: number; agentId?: string | null; convId?: string | null; prototypeUrl?: string | null; photos: PhotoView[];
   conversation?: { id: string; handoff: boolean; msgs: ConvMsg[] };
+  deal?: Deal | null;
 };
-export type PriceItem = { name: string; description: string; cents: number; price: string };
+/** Negociação: a melhor oferta feita pela IA de vendas (conferida pelo servidor) e o fechamento. */
+export type Deal = { text: string; item: string; cents: number; fullCents: number; discountPct: number; installments: number; bonus?: string | null; validUntil: number; offers: number; acceptedAt?: number | null; buyer?: string | null; email?: string | null;
+  payMethod?: 'pix' | 'boleto' | null; payLink?: string | null; payCode?: string | null; payLine?: string | null; payCents?: number; payAt?: number | null; paidAt?: number | null; receiptAt?: number | null; receiptKind?: string | null };
+export type PracticeReply = { reply: string; handoff?: boolean; notes: string[]; deal?: Deal | null };
+export type PriceItem = { name: string; description: string; cents: number; price: string; todayCents?: number; todayPrice?: string | null };
 export type RadarConfig = {
   agentId?: string | null; agency: string; sender: string; prices: PriceItem[]; pitch: string; priceInFirstMessage: boolean;
   dailyLimit: number; startHour: number; endHour: number; days: number[];
+  maxDiscountPct: number; discountCashOnly: boolean; installments: number; deliveryDays: number; bonuses: string[]; offerValidDays: number; paymentMethods: string[];
+  pixKey?: string | null; pixName?: string | null; pixCity?: string | null; onlyRadar: boolean;
+  charging?: { asaas: boolean; sandbox: boolean; pix: boolean; boleto: boolean };
 };
 export type AgentView = { id: string; name: string; connected: boolean; active: boolean; phone?: string | null };
 export type Search = { id: string; cidade: string; bairro?: string | null; nicho: string; status: 'running' | 'done' | 'error'; error?: string | null; found: number; added: number; noSite: number; outdated: number; ok: number; skipped: number; at: number; doneAt?: number };
@@ -117,3 +125,22 @@ export function blockers(p: Prospect, o: Pick<RadarOverview, 'agent' | 'limits'>
 
 /** Data e hora curtas, no fuso do aparelho: "03/03, 10:00". */
 export const when = (ms?: number) => (ms ? new Date(ms).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
+
+// ------------------------------------------------------------------ vendas (negócios fechados e valores)
+export type PayState = 'pago' | 'conferir' | 'aguardando' | 'sem_cobranca';
+export type SaleItem = { id: string; name: string; item: string; cents: number; fullCents: number; state: PayState; acceptedAt: number; payAt?: number | null; receiptAt?: number | null; paidAt?: number | null; whatsapp?: string | null; buyer?: string | null; cidade?: string | null; bairro?: string | null };
+type Sum = { n: number; cents: number };
+export type Sales = {
+  month: string;
+  totals: { fechado: Sum; pago: Sum; conferir: Sum; aguardando: Sum; sem_cobranca: Sum };
+  items: SaleItem[];
+  months: { month: string; n: number; closedCents: number; paidCents: number }[];
+  funnel: { sent: number; replied: number; negotiating: number; won: number };
+};
+export const PAY_LABEL: Record<PayState, [string, PillTone]> = {
+  pago: ['Pago', 'green'], conferir: ['Comprovante a conferir', 'gold'], aguardando: ['Aguardando comprovante', 'ia'], sem_cobranca: ['Sem cobrança', 'mute'],
+};
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+/** "2026-12" → "dezembro de 2026" */
+export const monthLabel = (ym: string) => { const [y, m] = ym.split('-').map(Number); return `${MESES[(m ?? 1) - 1]} de ${y}`; };
+export const monthShift = (ym: string, d: number) => { const [y, m] = ym.split('-').map(Number); const t = (y! * 12 + (m! - 1)) + d; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`; };

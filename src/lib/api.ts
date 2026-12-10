@@ -3,7 +3,7 @@ export const BASE: string = process.env.EXPO_PUBLIC_API_URL || '';
 export const live = Boolean(BASE);
 
 import { setOffline } from './net';
-import type { Prospect, RadarOverview } from './radar';
+import type { PracticeReply, Prospect, RadarOverview, Sales } from './radar';
 
 let sessionToken = '';
 let onUnauthorized: () => void = () => {};
@@ -94,6 +94,8 @@ export const remote = {
   prospectSend: (id: string, message?: string) => call<Prospect>('POST', `/api/radar/prospects/${id}/send`, message ? { message } : {}),
   prospectOptOut: (id: string) => call<Prospect>('POST', `/api/radar/prospects/${id}/optout`),
   prospectRemove: (id: string) => call('DELETE', `/api/radar/prospects/${id}`),
+  sales: (month?: string) => call<Sales>('GET', `/api/radar/sales${month ? `?month=${month}` : ''}`),
+  prospectPractice: (id: string, b: { text?: string; reset?: boolean; receipt?: boolean }) => call<PracticeReply>('POST', `/api/radar/prospects/${id}/practice`, b),
   list: () => call('GET', '/api/agents'),
   create: (b: unknown) => call('POST', '/api/agents', b),
   update: (id: string, b: unknown) => call('PUT', `/api/agents/${id}`, b),

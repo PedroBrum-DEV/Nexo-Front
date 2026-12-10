@@ -8,9 +8,10 @@ import { useLayout } from '../../../lib/layout';
 import { copyText } from '../../../lib/clipboard';
 import { fmtPhone } from '../../../lib/format';
 import { color } from '../../../lib/theme';
-import { SITE_LABEL, STATUS_LABEL, alreadySent, blockers, priceOk, ratingText, when, type Prospect, type RadarOverview, type Service } from '../../../lib/radar';
+import { SITE_LABEL, STATUS_LABEL, alreadySent, blockers, money, priceOk, ratingText, when, type Prospect, type RadarOverview, type Service } from '../../../lib/radar';
 import { Button, Card, Divider, Empty, ErrorState, ErrorText, Icon, LinkButton, Pill, Reveal, SectionTitle, Skeleton, T, TextField } from '../../../components/ui';
 import { Screen } from '../../../components/Screen';
+import RadarPractice from '../../../components/RadarPractice';
 
 const SOURCE: Record<string, string> = { site: 'do site da empresa', 'google-empresa': 'enviada pela empresa ao Google', google: 'de cliente, no Google' };
 
@@ -84,7 +85,7 @@ export default function Empresa() {
       <T c="muted">{[p.nicho, p.address].filter(Boolean).join(' · ')}</T>
       {p.rating ? <T v="small">{ratingText(p.rating, p.reviews)} no Google</T> : null}
       <View style={{ gap: 6 }}>
-        {p.phone ? <T v="small">Telefone: {p.phone}{p.whatsapp ? ' · tem WhatsApp' : ''}</T> : <T v="small" c="muted">Sem telefone no Google</T>}
+        {p.phone ? <T v="small">Telefone: {p.phone}{p.whatsapp ? ' · tem WhatsApp' : ''}</T> : p.whatsapp ? <T v="small">WhatsApp: +{p.whatsapp} (achado no site)</T> : <T v="small" c="muted">Sem telefone cadastrado no mapa</T>}
         {p.website ? <LinkButton label={`Site atual: ${p.website.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48)}`} onPress={() => open(p.website)} /> : null}
         {p.instagram && p.instagram !== p.website ? <LinkButton label="Instagram" onPress={() => open(p.instagram)} /> : null}
         {p.mapsUrl ? <LinkButton label="Ver no Google Maps" onPress={() => open(p.mapsUrl)} /> : null}
@@ -209,11 +210,34 @@ export default function Empresa() {
   const outcome = sent && p.status !== 'nao_contatar' ? (
     <Card style={{ gap: 12 }}>
       <SectionTitle>Andamento</SectionTitle>
+      {p.deal ? (
+        <View style={{ gap: 4, padding: 12, borderRadius: 12, backgroundColor: p.deal.acceptedAt ? color.soft : color.goldSoft }}>
+          <T v="label">{p.deal.acceptedAt ? 'A empresa aceitou' : 'Oferta feita pela IA'}</T>
+          <T v="small">{p.deal.text}</T>
+          {p.deal.acceptedAt && (p.deal.buyer || p.deal.email) ? <T v="small" c="muted">{[p.deal.buyer && `Responsável: ${p.deal.buyer}`, p.deal.email && `E-mail: ${p.deal.email}`].filter(Boolean).join(' · ')}</T> : null}
+          {p.deal.paidAt ? <T v="label" c="success">Pago em {when(p.deal.paidAt)}</T>
+            : p.deal.payAt ? (
+              <View style={{ gap: 6 }}>
+                <T v="small">Cobrança enviada: {p.deal.payMethod === 'boleto' ? 'boleto' : 'Pix'} de {money(p.deal.payCents ?? p.deal.cents)} em {when(p.deal.payAt)}.</T>
+                {p.deal.receiptAt
+                  ? <T v="label" c="goldDeep">Comprovante recebido ({p.deal.receiptKind ?? 'arquivo'}) em {when(p.deal.receiptAt)}. Veja no seu WhatsApp, confira na sua conta e confirme.</T>
+                  : <T v="small" c="muted">Aguardando o comprovante: a IA pediu para a empresa mandar na conversa.</T>}
+                {p.deal.payLink ? <LinkButton label={p.deal.payMethod === 'boleto' ? 'Abrir o boleto' : 'Abrir a página do Pix'} onPress={() => open(p.deal!.payLink)} /> : null}
+                <Button label="Confirmar pagamento" icon="check" variant={p.deal.receiptAt ? 'primary' : 'secondary'} small full={false} loading={busy === 'paid'} onPress={() => run('paid', () => remote.prospectUpdate(p.id, { paid: true }), 'Pagamento confirmado. A empresa recebe o aviso no WhatsApp.')} />
+              </View>
+            ) : p.deal.acceptedAt ? <T v="small" c="muted">A cobrança ainda não foi gerada: a IA pergunta a forma de pagamento (ou a conversa vem para você).</T> : null}
+        </View>
+      ) : null}
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         {(['negociando', 'fechou', 'perdido'] as const).map((s) => <Button key={s} label={STATUS_LABEL[s][0]} variant={p.status === s ? 'primary' : 'secondary'} small full={false} loading={busy === s} onPress={() => run(s, () => remote.prospectUpdate(p.id, { status: s }), 'Situação atualizada.')} />)}
       </View>
       <Button label="Não contatar mais esta empresa" variant="ghost" small full={false} loading={busy === 'opt'} onPress={() => run('opt', () => remote.prospectOptOut(p.id), 'Este número não será contatado de novo.')} />
     </Card>
+  ) : null;
+
+  const practice = p.status !== 'nao_contatar' && p.status !== 'descartado' ? (
+    o.config.prices.length ? <RadarPractice id={p.id} name={p.name} ai={o.provider.ai} />
+      : <Card style={{ gap: 8 }}><SectionTitle>Treinar a negociação</SectionTitle><T v="small" c="muted">Cadastre a tabela de preços na configuração do Radar para a IA de vendas poder negociar.</T></Card>
   ) : null;
 
   const notesCard = (
@@ -232,11 +256,11 @@ export default function Empresa() {
       <ErrorText>{!message ? err : ''}</ErrorText>
       {wide ? (
         <View style={{ flexDirection: 'row', gap: 24, alignItems: 'flex-start' }}>
-          <View style={{ flex: 3, gap: 24, minWidth: 0 }}>{prepareCard}{proto}{conv}</View>
+          <View style={{ flex: 3, gap: 24, minWidth: 0 }}>{prepareCard}{proto}{conv}{practice}</View>
           <View style={{ flex: 2, gap: 24, minWidth: 320 }}><Reveal i={0}>{header}</Reveal>{why}{message}{outcome}{notesCard}</View>
         </View>
       ) : (
-        <View style={{ gap: 16 }}>{header}{why}{prepareCard}{message}{proto}{conv}{outcome}{notesCard}</View>
+        <View style={{ gap: 16 }}>{header}{why}{prepareCard}{message}{proto}{conv}{outcome}{practice}{notesCard}</View>
       )}
     </Screen>
   );

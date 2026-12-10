@@ -1,4 +1,5 @@
-// Tokens do painel. Modo "Operate" (Impeccable): uma família, cor contida, o acento só em ação e seleção.
+// Tokens do painel "cofre noturno": fundo azul-noite (a marca, não preto), superfícies em camadas, azul para ação,
+// dourado só para dinheiro e destaque, verde só para "pago". Números de dinheiro e títulos em Instrument Serif.
 // Claro e escuro: `color` é um objeto vivo; applyScheme() troca os valores e as telas se redesenham (ver ThemeContext).
 export const brand = { name: 'Nexo' };
 
@@ -12,7 +13,7 @@ const light = {
   primaryPressed: '#083F63',
   soft: '#E3F0F8',
   deep: '#0A4A73', // texto sobre soft
-  gold: '#E0B040', // só preenchimento
+  gold: '#B8860B', // dinheiro e destaque (3,3:1 sobre branco: só para texto grande e preenchimento)
   goldSoft: '#FBEFCB',
   goldDeep: '#6B4A06',
   success: '#1E7B4F',
@@ -26,6 +27,7 @@ const light = {
   onNavy: '#FFFFFF',
   onNavyMuted: '#A9C1D2',
   onPrimary: '#FFFFFF', // texto sobre preenchimentos de ação
+  onGold: '#1F1602', // texto sobre o dourado
   placeholder: '#5F7889',
   borderHover: '#9CC0D6',
   ghost: 'rgba(255,255,255,0.5)',
@@ -34,34 +36,35 @@ const light = {
 };
 
 const dark: typeof light = {
-  bg: '#112634',
-  subtle: '#183347',
-  line: '#26455A',
-  ink: '#E7F0F6',
-  muted: '#9AB2C3', // 6,7:1 sobre a superfície
-  primary: '#5BB4EE', // texto escuro sobre ele: 7,4:1
-  primaryPressed: '#86CAF5',
-  soft: '#17405A',
-  deep: '#A5D8F7',
-  gold: '#E7B94E',
-  goldSoft: '#3B3117',
-  goldDeep: '#F3D27C',
-  success: '#4CC38A',
-  successSoft: '#12382B',
-  danger: '#F28B82',
-  dangerSoft: '#432322',
+  bg: '#0D1729', // superfícies: cartões, campos
+  subtle: '#14203A', // áreas de apoio dentro do cartão
+  line: '#1E2C48',
+  ink: '#EAF0FA',
+  muted: '#8E9BB6', // 6,3:1 sobre a superfície
+  primary: '#5EA8F0', // ação; texto escuro sobre ele: 8,1:1
+  primaryPressed: '#86BFF5',
+  soft: '#122C4B',
+  deep: '#A9D1F7',
+  gold: '#E8B84C', // dinheiro e destaque
+  goldSoft: '#2B2210',
+  goldDeep: '#F3CF7D',
+  success: '#43CF92',
+  successSoft: '#0E3024',
+  danger: '#F2918A',
+  dangerSoft: '#3A1C20',
   white: '#FFFFFF',
-  page: '#0A1822',
-  navy: '#06121A',
-  navySoft: 'rgba(255,255,255,0.09)',
-  onNavy: '#FFFFFF',
-  onNavyMuted: '#9FB9CA',
-  onPrimary: '#05202E',
-  placeholder: '#7D95A6',
-  borderHover: '#3F7396',
+  page: '#070D1A', // fundo do painel: azul-noite da marca
+  navy: '#050A15', // menu lateral e barras
+  navySoft: 'rgba(232,184,76,0.10)',
+  onNavy: '#F4F7FC',
+  onNavyMuted: '#7D8AA5',
+  onPrimary: '#04142A',
+  onGold: '#1A1203',
+  placeholder: '#6F7D99',
+  borderHover: '#33507E',
   ghost: 'rgba(255,255,255,0.03)',
-  barSoft: '#2F6286',
-  toast: '#2A4A60',
+  barSoft: '#2E5B8C',
+  toast: '#1A2945',
 };
 
 export type Palette = typeof light;
@@ -81,17 +84,25 @@ export function themed<T extends object>(make: () => T): T {
 }
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
-export const radius = { sm: 8, md: 12, lg: 16, pill: 999 } as const;
+export const radius = { sm: 8, md: 12, lg: 18, xl: 24, pill: 999 } as const;
 export const TOUCH = 48; // alvo mínimo (44 pt iOS, 48 dp Android)
 export const TABBAR = 56;
 
-// Escala fixa, razão ~1,2 (painel não usa tipo fluido).
+// Fontes: Instrument Sans (interface) e Instrument Serif (dinheiro e títulos). Carregadas no _layout raiz.
+export const font = {
+  regular: 'InstrumentSans_400Regular', medium: 'InstrumentSans_500Medium', semibold: 'InstrumentSans_600SemiBold', bold: 'InstrumentSans_700Bold',
+  serif: 'InstrumentSerif_400Regular', serifItalic: 'InstrumentSerif_400Regular_Italic',
+} as const;
+
+// Escala fixa, razão ~1,25; a fonte define o peso (sem fontWeight, que no celular trocaria a família).
 export const type = {
-  caption: { fontSize: 12, lineHeight: 16, fontWeight: '500' },
-  small: { fontSize: 14, lineHeight: 20, fontWeight: '400' },
-  body: { fontSize: 16, lineHeight: 24, fontWeight: '400' },
-  label: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  title: { fontSize: 19, lineHeight: 26, fontWeight: '600', letterSpacing: -0.2 },
-  display: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.5 },
+  caption: { fontSize: 12, lineHeight: 16, fontFamily: font.medium, letterSpacing: 0.1 },
+  small: { fontSize: 14, lineHeight: 20, fontFamily: font.regular },
+  body: { fontSize: 16, lineHeight: 24, fontFamily: font.regular },
+  label: { fontSize: 14, lineHeight: 20, fontFamily: font.semibold },
+  title: { fontSize: 19, lineHeight: 26, fontFamily: font.semibold, letterSpacing: -0.2 },
+  display: { fontSize: 38, lineHeight: 42, fontFamily: font.serif, letterSpacing: -0.6 },
+  money: { fontSize: 30, lineHeight: 34, fontFamily: font.serif, letterSpacing: -0.4 },
+  hero: { fontSize: 64, lineHeight: 66, fontFamily: font.serif, letterSpacing: -1.6 },
 } as const;
 export type TypeName = keyof typeof type;
