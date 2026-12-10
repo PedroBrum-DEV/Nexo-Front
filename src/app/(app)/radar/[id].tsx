@@ -110,14 +110,14 @@ export default function Empresa() {
   const prepareCard = p.status === 'novo' ? (
     <Card style={{ gap: 12 }}>
       <SectionTitle>Mandar para a IA de vendas</SectionTitle>
-      <T c="muted">A IA lê o site atual (se houver), junta as fotos reais da empresa, os serviços e os preços que estão escritos lá, monta um protótipo de site novo e escreve a primeira mensagem. Nada é enviado sem você aprovar.</T>
+      <T c="muted">A IA monta um protótipo de site e a primeira mensagem. Nada é enviado sem você aprovar.</T>
       {p.error ? <ErrorText>{p.error}</ErrorText> : null}
       <Button label="Mandar para a IA de vendas" icon="zap" loading={busy === 'prep'} onPress={() => run('prep', () => remote.prospectPrepare(p.id), 'A IA de vendas está pesquisando a empresa.')} />
     </Card>
   ) : preparing ? (
     <Card style={{ gap: 12 }}>
       <SectionTitle>A IA de vendas está trabalhando</SectionTitle>
-      <T c="muted">Lendo o site, juntando fotos reais, montando o protótipo e escrevendo a mensagem. Leva alguns segundos.</T>
+      <T c="muted">Preparando… leva alguns segundos.</T>
       <Skeleton h={14} w="70%" /><Skeleton h={14} w="55%" /><Skeleton h={180} />
     </Card>
   ) : null;
@@ -127,7 +127,7 @@ export default function Empresa() {
       <SectionTitle right={<View style={{ flexDirection: 'row', gap: 8 }}><Button label="Abrir" icon="external-link" variant="secondary" small full={false} onPress={() => open(p.prototypeUrl)} /><Button label="Copiar link" icon="copy" variant="ghost" small full={false} onPress={async () => { if (await copyText(p.prototypeUrl!)) say('Link copiado.'); }} /></View>}>Protótipo</SectionTitle>
       {Platform.OS === 'web' && wide
         ? <View style={{ height: 560, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: color.line }}>{createElement('iframe', { key: frame, src: `${p.prototypeUrl}?v=${frame}`, title: `Prévia do site da ${p.name}`, style: { width: '100%', height: '100%', border: 0 }, sandbox: 'allow-scripts allow-popups allow-popups-to-escape-sandbox' })}</View>
-        : <T v="small" c="muted">Toque em “Abrir” para ver o protótipo como a empresa vai ver.</T>}
+        : null}
       {p.photos.length > 0 && (
         <View style={{ gap: 8 }}>
           <T v="label">Fotos reais ({p.photos.length})</T>
@@ -139,7 +139,7 @@ export default function Empresa() {
               </View>
             ))}
           </ScrollView>
-          <T v="caption" c="muted">Fotos de clientes no Google aparecem no protótipo com o nome do autor.</T>
+
         </View>
       )}
       {!sent && (
@@ -150,7 +150,7 @@ export default function Empresa() {
           <TextField label="Subtítulo" value={texts.subheadline} onChangeText={(v) => setTexts({ ...texts, subheadline: v })} maxLength={220} multiline />
           <TextField label="Sobre a empresa" value={texts.about} onChangeText={(v) => setTexts({ ...texts, about: v })} maxLength={900} multiline style={{ minHeight: 90 }} hint="Só fatos que a empresa realmente diz sobre si. Vazio = a seção não aparece." />
           <T v="label">Serviços e preços</T>
-          <T v="small" c="muted">Preço só se estiver no site ou se a empresa informou. Sem preço, o protótipo mostra “Consulte pelo WhatsApp”.</T>
+
           {services.map((s, i) => (
             <View key={i} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
               <View style={{ flex: 2 }}><TextField label="Serviço" value={s.name} onChangeText={(v) => setServices((l) => l.map((x, j) => (j === i ? { ...x, name: v } : x)))} maxLength={60} /></View>
@@ -170,14 +170,14 @@ export default function Empresa() {
   const message = p.prepared && !sent && p.status !== 'descartado' ? (
     <Card style={{ gap: 12 }}>
       <SectionTitle>Primeira mensagem</SectionTitle>
-      <T v="small" c="muted">Escrita pela IA de vendas. Revise e ajuste como quiser: ela só sai quando você aprovar.</T>
+
       <TextField label="Mensagem para o WhatsApp" value={msg} onChangeText={setMsg} multiline style={{ minHeight: 200 }} maxLength={1500} hint={`${msg.length} de 1500 caracteres${p.prototypeUrl && !msg.includes(p.prototypeUrl) ? ' · atenção: o link do protótipo não está na mensagem' : ''}${!/sair/i.test(msg) ? ' · recomendado: manter a opção de responder SAIR' : ''}`} />
       {dirtyMsg && <Button label="Salvar rascunho" variant="secondary" small full={false} loading={busy === 'msg'} onPress={() => run('msg', () => remote.prospectUpdate(p.id, { message: msg }), 'Rascunho salvo.')} />}
       {missing.length > 0 && (
         <View style={{ gap: 6, padding: 12, borderRadius: 12, backgroundColor: color.goldSoft }}>
           <T v="label" c="goldDeep">Antes de enviar</T>
           {missing.map((m) => <T key={m} v="small" c="goldDeep">• {m}</T>)}
-          {(!o.agent || !o.agent.connected || !o.agent.active) && <LinkButton label={o.agent ? `Abrir o agente ${o.agent.name}` : 'Configurar a IA de vendas'} c="goldDeep" onPress={() => (o.agent ? router.push({ pathname: '/agente/[id]', params: { id: o.agent.id, tab: 'config' } }) : router.navigate('/radar'))} />}
+          {(!o.agent || !o.agent.connected || !o.agent.active) && <LinkButton label={o.agent ? `Abrir o agente ${o.agent.name}` : 'Criar o agente de vendas'} c="goldDeep" onPress={() => (o.agent ? router.push({ pathname: '/agente/[id]', params: { id: o.agent.id, tab: 'config' } }) : router.push('/agente/novo'))} />}
         </View>
       )}
       <ErrorText>{err}</ErrorText>
@@ -237,7 +237,7 @@ export default function Empresa() {
 
   const practice = p.status !== 'nao_contatar' && p.status !== 'descartado' ? (
     o.config.prices.length ? <RadarPractice id={p.id} name={p.name} ai={o.provider.ai} />
-      : <Card style={{ gap: 8 }}><SectionTitle>Treinar a negociação</SectionTitle><T v="small" c="muted">Cadastre a tabela de preços na configuração do Radar para a IA de vendas poder negociar.</T></Card>
+      : <Card style={{ gap: 8 }}><SectionTitle>Treinar a negociação</SectionTitle><T v="small" c="muted">Crie o agente de vendas para cadastrar preços.</T></Card>
   ) : null;
 
   const notesCard = (

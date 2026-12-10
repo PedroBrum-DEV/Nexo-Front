@@ -19,6 +19,7 @@ export default function RadarPractice({ id, name, ai }: { id: string; name: stri
   const [deal, setDeal] = useState<Deal | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [open, setOpen] = useState(false);
 
   // cada visita começa um treino novo (o servidor guarda o treino anterior por um tempo)
   useEffect(() => { remote.prospectPractice(id, { reset: true }).catch(() => {}); }, [id]);
@@ -45,12 +46,18 @@ export default function RadarPractice({ id, name, ai }: { id: string; name: stri
     setBusy(false);
   };
 
+  if (!open) return (
+    <Card style={{ gap: 10 }}>
+      <SectionTitle>Treinar a negociação</SectionTitle>
+      <T v="small" c="muted">Faça o papel da empresa e veja como a IA responde.</T>
+      <Button label="Abrir treino" icon="message-circle" variant="secondary" small full={false} onPress={() => setOpen(true)} />
+    </Card>
+  );
   return (
     <Card style={{ gap: 12 }}>
       <SectionTitle right={msgs.length ? <Button label="Recomeçar" variant="ghost" small full={false} disabled={busy} onPress={reset} /> : undefined}>Treinar a negociação</SectionTitle>
       <T v="small" c="muted">
-        Você faz o papel da {name} e vê como a IA de vendas negocia com a sua tabela e a sua política. Nada vai para o WhatsApp.
-        {ai === 'regras' ? ' Sem chave de IA no servidor, ela negocia pelo roteiro básico (preço, parcelas, bônus, desconto e fechamento).' : ''}
+        Você é a {name}. Nada vai para o WhatsApp.
       </T>
       {msgs.map((m, i) => (
         <View key={i} style={{ alignItems: m.who === 'c' ? 'flex-start' : 'flex-end', gap: 4 }}>

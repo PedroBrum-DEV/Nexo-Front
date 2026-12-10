@@ -3,16 +3,16 @@ import { Platform, useColorScheme, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { applyScheme, color, palettes, type Scheme } from './theme';
 
-// Modo de aparência: escuro (padrão, o visual do painel), claro ou o do sistema. A escolha fica guardada no aparelho.
+// Modo de aparência: claro (padrão), escuro ou o do sistema. A escolha fica guardada no aparelho.
 export type Mode = 'system' | 'light' | 'dark';
 type Ctx = { mode: Mode; scheme: Scheme; setMode: (m: Mode) => void; toggle: () => void };
-const ThemeCtx = createContext<Ctx>({ mode: 'dark', scheme: 'dark', setMode: () => {}, toggle: () => {} });
+const ThemeCtx = createContext<Ctx>({ mode: 'light', scheme: 'light', setMode: () => {}, toggle: () => {} });
 export const useTheme = () => useContext(ThemeCtx);
-const KEY = 'nexo.theme.v2';   // v2: o painel passou a abrir no escuro
+const KEY = 'nexo.theme.v3';   // v3: o painel abre no claro
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const system = useColorScheme();
-  const [mode, setModeState] = useState<Mode>('dark');
+  const [mode, setModeState] = useState<Mode>('light');
   const [loaded, setLoaded] = useState(false);
   const scheme: Scheme = mode === 'system' ? (system === 'dark' ? 'dark' : 'light') : mode;
   applyScheme(scheme); // antes de os filhos desenharem, para já pegarem as cores certas

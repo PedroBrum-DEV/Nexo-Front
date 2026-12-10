@@ -26,7 +26,7 @@ function Root() {
 export default function Layout() {
   // as fontes vêm no pacote do app (sem depender do Google na hora de abrir); se falharem, o sistema usa a padrão
   const [fontsReady, fontError] = useFonts({ InstrumentSans_400Regular, InstrumentSans_500Medium, InstrumentSans_600SemiBold, InstrumentSans_700Bold, InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic });
-  if (!fontsReady && !fontError) return <View style={{ flex: 1, backgroundColor: '#070D1A' }} />;
+  if (!fontsReady && !fontError) return <View style={{ flex: 1, backgroundColor: '#F2F6F9' }} />;
   return (
     <ThemeProvider>
       <AuthProvider>

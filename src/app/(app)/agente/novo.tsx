@@ -11,19 +11,25 @@ import areas from '../../../lib/areas.json';
 import { leave } from '../../../lib/nav';
 import { color } from '../../../lib/theme';
 import Connect from '../../../components/Connect';
+import SalesSetup, { DEFAULT_SALES, salesBody, salesError, salesFrom, type SalesForm } from '../../../components/SalesSetup';
+import { live, remote } from '../../../lib/api';
 import { Button, Card, Check, Chip, ErrorText, haptic, Icon, Notice, T, Tap, TextField, type InputRef } from '../../../components/ui';
 import { Screen } from '../../../components/Screen';
 
 type Area = { label: string; description: string; needsSchedule: boolean; can: string[]; template: string };
 type IconName = React.ComponentProps<typeof Icon>['name'];
-const AREAS = areas as Record<string, Area>;
-const ORDER = ['vendas', 'agendamento', 'suporte', 'leads', 'documentos', 'personalizado'];
-const ICON: Record<string, IconName> = { vendas: 'tag', agendamento: 'calendar', suporte: 'life-buoy', leads: 'target', documentos: 'file-text', personalizado: 'sliders' };
+// "Vendas pelo Radar": o agente de vendas das empresas achadas no Radar (área vendas + preços e Pix do Radar)
+const RADAR: Area = { label: 'Vendas pelo Radar', description: 'Conversa só com as empresas que o Radar contatou, negocia e cobra no Pix.', needsSchedule: false, can: [], template: '' };
+const AREAS = { radar: RADAR, ...(areas as Record<string, Area>) } as Record<string, Area>;
+const ORDER = ['radar', 'vendas', 'agendamento', 'suporte', 'leads', 'documentos', 'personalizado'];
+const ICON: Record<string, IconName> = { radar: 'target', vendas: 'tag', agendamento: 'calendar', suporte: 'life-buoy', leads: 'target', documentos: 'file-text', personalizado: 'sliders' };
 const STEPS = ['O que ele faz', 'O que ele sabe', 'WhatsApp'];
+const STEPS_RADAR = ['O que ele faz', 'Preços e Pix', 'WhatsApp'];
 const HOLE = /\[[^\]\n]{2,}\]/g;
 
 // O que o cliente escreve e como o agente responde, por área: a prévia muda ao vivo.
 const DEMO: Record<string, [string, (a: string, c: string) => string]> = {
+  radar: ['Vi o site que vocês fizeram, quanto fica?', (a, c) => `Que bom que gostou! Aqui é ${a}, da ${c}. Antes do valor: hoje os clientes te acham mais pelo Google ou pelo Instagram?`],
   vendas: ['Oi! Quanto custa e como funciona?', (a, c) => `Oi! Eu sou ${a}, assistente de ${c}. Posso te explicar como funciona e passar os valores. O que você está procurando?`],
   agendamento: ['Queria marcar um horário na quinta.', (a, c) => `Claro! Sou ${a}, assistente de ${c}. Na quinta tenho 9h, 10h30 e 14h. Qual fica melhor?`],
   suporte: ['Meu pedido ainda não chegou.', (a, c) => `Sinto muito por isso! Sou ${a}, de ${c}. Me passa o número do pedido que eu confiro agora.`],
@@ -101,6 +107,10 @@ export default function AgenteNovo() {
   const [err, setErr] = useState('');
   const promptRef = useRef<InputRef>(null);
   const area = AREAS[f.area];
+  const isRadar = f.area === 'radar';
+  const [sales, setSales] = useState<SalesForm>(DEFAULT_SALES);
+  useEffect(() => { if (live) remote.radar().then((o) => setSales(salesFrom(o.config))).catch(() => {}); }, []);
+  const salesErr = salesError(sales);
   const sch = !!area?.needsSchedule;
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const slot = (k: 'days' | 'start' | 'end' | 'step', v: number | number[]) => setF((x) => ({ ...x, slots: { ...x.slots, [k]: v } }));
@@ -111,6 +121,7 @@ export default function AgenteNovo() {
   // o que ainda falta em cada etapa, em palavras (aparece ao lado do botão)
   const missing = step === 1
     ? [!f.area && 'escolher o que o agente faz', f.name.trim().length < 2 && 'dar um nome ao agente', f.company.trim().length < 2 && 'informar a empresa']
+    : step === 2 && isRadar ? [salesErr]
     : step === 2
       ? [text.length < 40 && 'escrever as instruções', holes > 0 && `preencher ${holes} ${holes === 1 ? 'campo' : 'campos'} entre colchetes`, !!tpl && !reviewed && holes === 0 && text.length >= 40 && 'confirmar a revisão do modelo', sch && !f.slots.days.length && 'escolher ao menos um dia', sch && f.slots.start >= f.slots.end && 'ajustar o horário']
       : [];
@@ -139,8 +150,11 @@ export default function AgenteNovo() {
     if (!area) return;
     setBusy(true); setErr('');
     try {
-      const body = { name: f.name.trim(), company: f.company.trim(), area: f.area, prompt: text, contact: f.contact, ...(sch ? { slots: f.slots } : {}) };
-      if (agentId) await saveAgent(agentId, body); else setAgentId((await createAgent(body)).id);
+      const prompt = isRadar ? `${f.company.trim()} cria sites profissionais e automações de atendimento no WhatsApp para pequenas empresas. Este agente conversa com as empresas contatadas pelo Radar, com a tabela de preços e o Pix configurados no painel.` : text;
+      const body = { name: f.name.trim(), company: f.company.trim(), area: isRadar ? 'vendas' : f.area, prompt, contact: f.contact, ...(sch ? { slots: f.slots } : {}) };
+      let id = agentId;
+      if (id) await saveAgent(id, body); else { id = (await createAgent(body)).id; setAgentId(id); }
+      if (isRadar && live) await remote.radarConfig({ agentId: id, ...salesBody(sales, f.company.trim(), f.name.trim()) });
       setStep(3);
     } catch (e) { haptic.error(); setErr((e as Error).message); }
     setBusy(false);
@@ -169,7 +183,7 @@ export default function AgenteNovo() {
 
   const stepper = (
     <View style={{ flexDirection: 'row', gap: 8 }} accessibilityRole="tablist">
-      {STEPS.map((t, i) => {
+      {(isRadar ? STEPS_RADAR : STEPS).map((t, i) => {
         const n = i + 1, cur = step === n, done = step > n, can = done && step < 3;
         return (
           <Tap key={t} disabled={!can} onPress={() => { haptic.select(); setStep(n); }} accessibilityRole="tab" accessibilityState={{ selected: cur, disabled: !can && !cur }} accessibilityLabel={`Etapa ${n} de 3: ${t}${done ? ', concluída' : ''}`} scale={0.97}
@@ -188,7 +202,7 @@ export default function AgenteNovo() {
     <View style={{ gap: 16 }}>
       <View style={{ gap: 4 }}>
         <T v="title" accessibilityRole="header">O que o agente vai fazer?</T>
-        <T c="muted">Escolha a tarefa principal. Dá para mudar depois.</T>
+        
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }} accessibilityRole="radiogroup">
         {ORDER.map((id) => {
@@ -206,16 +220,11 @@ export default function AgenteNovo() {
           );
         })}
       </View>
-      {area && (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityLabel="O que este agente faz">
-          {area.can.map((c) => <View key={c} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: color.subtle }}><T v="caption" c="muted" style={{ fontWeight: '700' }}>{c}</T></View>)}
-        </View>
-      )}
       <View style={{ gap: 12, marginTop: 8 }}>
         <T v="title" accessibilityRole="header">Como ele se apresenta?</T>
         <View style={{ flexDirection: wide ? 'row' : 'column', gap: 12 }}>
           <View style={{ flex: 1 }}><TextField label="Nome do agente" value={f.name} onChangeText={(v) => set('name', v)} maxLength={60} placeholder="Ex.: Sofia" autoCapitalize="words" /></View>
-          <View style={{ flex: 1 }}><TextField label="Nome da empresa" value={f.company} onChangeText={(v) => set('company', v)} maxLength={80} placeholder="Ex.: Clínica Vida Plena" autoCapitalize="words" /></View>
+          <View style={{ flex: 1 }}><TextField label={isRadar ? 'Nome da sua empresa' : 'Nome da empresa'} value={f.company} onChangeText={(v) => set('company', v)} maxLength={80} placeholder={isRadar ? 'Ex.: Brum Sites' : 'Ex.: Clínica Vida Plena'} autoCapitalize="words" /></View>
         </View>
       </View>
     </View>
@@ -228,7 +237,18 @@ export default function AgenteNovo() {
     </Tap>
   );
 
-  const promptStep = area && (
+  const salesStep = (
+    <View style={{ gap: 16 }}>
+      <View style={{ gap: 4 }}>
+        <T v="title" accessibilityRole="header">Preços e Pix</T>
+        <T c="muted">A IA só cita estes valores e cobra no Pix com o valor fechado.</T>
+      </View>
+      <SalesSetup value={sales} onChange={setSales} />
+      <ErrorText>{err}</ErrorText>
+    </View>
+  );
+
+  const promptStep = isRadar ? salesStep : area && (
     <View style={{ gap: 16 }}>
       <View style={{ gap: 4 }}>
         <T v="title" accessibilityRole="header">O que o agente precisa saber?</T>
@@ -302,7 +322,7 @@ export default function AgenteNovo() {
         <T c="muted">O agente <T v="label">{agent.name}</T> foi salvo. Falta ligar o número que ele vai usar.</T>
       </View>
       <Connect agent={agent} />
-      <TextField label="Contatos que o agente não deve atender (opcional)" value={ignore} onChangeText={setIgnore} multiline style={{ minHeight: 80 }} placeholder="Um número por linha, ex.: 5511988887777" keyboardType="number-pad" hint="Um número por linha." />
+      {!isRadar && <TextField label="Contatos que o agente não deve atender (opcional)" value={ignore} onChangeText={setIgnore} multiline style={{ minHeight: 80 }} placeholder="Um número por linha, ex.: 5511988887777" keyboardType="number-pad" hint="Um número por linha." />}
       <ErrorText>{err}</ErrorText>
     </View>
   );

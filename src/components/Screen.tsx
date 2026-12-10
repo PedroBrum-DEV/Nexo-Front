@@ -84,5 +84,5 @@ export function Screen({ title, right, children, footer, back, scroll = true, on
 
 const s = themed(() => StyleSheet.create({
   back: { width: 44, height: 44, marginLeft: -10, alignItems: 'center', justifyContent: 'center' },
-  footer: { paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line, backgroundColor: color.navy },
+  footer: { paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line, backgroundColor: color.bg },
 }));
