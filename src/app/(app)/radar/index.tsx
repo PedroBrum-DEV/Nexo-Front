@@ -137,12 +137,12 @@ export default function Radar() {
       {!data && !error ? <Skeleton h={120} /> : null}
       {data ? (
         <>
-          <Card style={{ gap: 14 }}>
-            <View style={wide ? { flexDirection: 'row', gap: 12, alignItems: 'flex-end' } : { gap: 12 }}>
-              <View style={{ flex: 1 }}><TextField label="Cidade" value={cidade} onChangeText={setCidade} placeholder="Curitiba" autoCapitalize="words" returnKeyType="next" /></View>
-              <View style={{ flex: 1 }}><TextField label="Bairro (opcional)" value={bairro} onChangeText={setBairro} placeholder="Batel" autoCapitalize="words" returnKeyType="next" /></View>
-              <View style={{ flex: 1 }}><TextField label="Nicho" value={nicho} onChangeText={setNicho} placeholder="Barbearia" returnKeyType="search" onSubmitEditing={search} /></View>
-              <View style={wide ? { paddingBottom: 0 } : undefined}><Button label={running ? 'Buscando…' : 'Buscar'} icon="search" full={!wide} loading={searching || !!running} disabled={!!running || noQuota} onPress={search} /></View>
+          <Card style={{ gap: wide ? 14 : 10 }}>
+            <View style={{ flexDirection: 'row', flexWrap: wide ? 'nowrap' : 'wrap', gap: wide ? 12 : 10, alignItems: 'flex-end' }}>
+              <View style={{ flexGrow: 1, flexBasis: wide ? 0 : '100%' }}><TextField label="Cidade" value={cidade} onChangeText={setCidade} placeholder="Curitiba" autoCapitalize="words" returnKeyType="next" /></View>
+              <View style={{ flexGrow: 1, flexBasis: wide ? 0 : '40%' }}><TextField label="Bairro" value={bairro} onChangeText={setBairro} placeholder="Opcional" autoCapitalize="words" returnKeyType="next" /></View>
+              <View style={{ flexGrow: 1, flexBasis: wide ? 0 : '40%' }}><TextField label="Nicho" value={nicho} onChangeText={setNicho} placeholder="Barbearia" returnKeyType="search" onSubmitEditing={search} /></View>
+              <View style={{ flexBasis: wide ? 'auto' : '100%' }}><Button label={running ? 'Buscando…' : 'Buscar'} icon="search" full={!wide} loading={searching || !!running} disabled={!!running || noQuota} onPress={search} /></View>
             </View>
             <Chips>{NICHOS.slice(0, 8).map((n) => <Chip key={n} label={n} on={norm(nicho) === norm(n)} onPress={() => setNicho(n)} />)}</Chips>
             <ErrorText>{formErr}</ErrorText>

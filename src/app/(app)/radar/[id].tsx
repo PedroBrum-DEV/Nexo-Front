@@ -21,6 +21,7 @@ export default function Empresa() {
   const { say } = useApp();
   const { wide } = useLayout();
   const [p, setP] = useState<Prospect | null>(null);
+  const [allIssues, setAllIssues] = useState(false);
   const [o, setO] = useState<RadarOverview | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -102,14 +103,14 @@ export default function Empresa() {
   const why = (
     <Card style={{ gap: 10 }}>
       <SectionTitle>Por que oferecer um site</SectionTitle>
-      {p.siteIssues.map((x) => <View key={x} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}><Icon name="alert-circle" size={16} c="danger" /><T v="small" style={{ flex: 1 }}>{x}</T></View>)}
-      {p.summary ? <><Divider /><T v="small" c="muted">{p.summary}</T></> : null}
+      {(allIssues ? p.siteIssues : p.siteIssues.slice(0, 3)).map((x) => <View key={x} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}><Icon name="alert-circle" size={16} c="danger" /><T v="small" style={{ flex: 1 }}>{x}</T></View>)}
+      {p.siteIssues.length > 3 && <LinkButton label={allIssues ? 'Mostrar menos' : `Ver mais ${p.siteIssues.length - 3}`} onPress={() => setAllIssues((v) => !v)} />}
     </Card>
   );
 
   const prepareCard = p.status === 'novo' ? (
     <Card style={{ gap: 12 }}>
-      <SectionTitle>Mandar para a IA de vendas</SectionTitle>
+      <SectionTitle>Preparar proposta</SectionTitle>
       <T c="muted">A IA monta um protótipo de site e a primeira mensagem. Nada é enviado sem você aprovar.</T>
       {p.error ? <ErrorText>{p.error}</ErrorText> : null}
       <Button label="Mandar para a IA de vendas" icon="zap" loading={busy === 'prep'} onPress={() => run('prep', () => remote.prospectPrepare(p.id), 'A IA de vendas está pesquisando a empresa.')} />

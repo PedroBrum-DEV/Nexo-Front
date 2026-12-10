@@ -5,7 +5,7 @@ import Animated, { Easing, FadeIn, FadeInDown, FadeOut, interpolateColor, useAni
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { color, font, getScheme, radius, space, themed, TOUCH, type, type ColorName, type TypeName } from '../lib/theme';
+import { COMPACT, color, font, getScheme, radius, space, themed, TOUCH, type, type ColorName, type TypeName } from '../lib/theme';
 import { initials } from '../lib/format';
 import { useLayout } from '../lib/layout';
 import { useTheme } from '../lib/ThemeContext';
@@ -208,7 +208,7 @@ export function Card({ children, style, pad, hover, glow }: { children: ReactNod
   const from = glow === 'gold' ? 'rgba(232,184,76,0.28)' : color.line, to = glow === 'gold' ? 'rgba(232,184,76,0.55)' : color.borderHover;
   const a = useAnimatedStyle(() => ({ transform: [{ translateY: -2 * h.get() }], borderColor: interpolateColor(h.get(), [0, 1], [from, to]) }), [from, to]);
   const base: ViewStyle = {
-    backgroundColor: color.bg, borderRadius: radius.lg, borderWidth: 1, borderColor: from, padding: pad ?? (wide ? 24 : 18),
+    backgroundColor: color.bg, borderRadius: wide ? radius.lg : 14, borderWidth: 1, borderColor: from, padding: pad ?? (wide ? 24 : 14),
     ...(dark ? { borderTopColor: glow === 'gold' ? 'rgba(232,184,76,0.45)' : '#28395A' } : null),
     ...(Platform.OS === 'web'
       ? ({ boxShadow: dark ? (glow === 'gold' ? '0 24px 60px -28px rgba(232,184,76,0.35), 0 1px 0 0 rgba(255,255,255,0.02) inset' : '0 18px 40px -24px rgba(0,0,0,0.65)') : '0 2px 8px rgba(10,42,64,0.05)' } as object)
@@ -280,7 +280,7 @@ const s = themed(() => StyleSheet.create({
   seg: { flexDirection: 'row', backgroundColor: color.subtle, borderRadius: radius.md, padding: 3, gap: 2 },
   segItem: { flex: 1, minHeight: 42, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   segOn: { backgroundColor: color.soft, borderWidth: StyleSheet.hairlineWidth, borderColor: color.borderHover },
-  chip: { minHeight: 38, paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 1, borderColor: color.line, backgroundColor: color.bg, justifyContent: 'center' },
+  chip: { minHeight: COMPACT ? 34 : 38, paddingHorizontal: COMPACT ? 12 : 14, borderRadius: radius.pill, borderWidth: 1, borderColor: color.line, backgroundColor: color.bg, justifyContent: 'center' },
   box: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: color.muted, alignItems: 'center', justifyContent: 'center' },
   toast: { width: '100%', maxWidth: 480, flexDirection: 'row', alignItems: 'center', backgroundColor: color.toast, borderRadius: radius.md, paddingLeft: 12, paddingRight: 4, minHeight: 52, shadowColor: '#0A2A40', shadowOpacity: 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
   toastBtn: { minWidth: 44, minHeight: 44, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },

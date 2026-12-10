@@ -18,7 +18,7 @@ function MobileBar({ back, onBack, title }: { back?: boolean; onBack?: () => voi
   const insets = useSafeAreaInsets();
   const palette = usePalette();
   return (
-    <View style={{ backgroundColor: color.navy, paddingTop: insets.top + 10, paddingBottom: 12, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 58 + insets.top, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)' }}>
+    <View style={{ backgroundColor: color.navy, paddingTop: insets.top + 6, paddingBottom: 6, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 52 + insets.top, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)' }}>
       {back ? (
         <>
           <Tap accessibilityRole="button" accessibilityLabel="Voltar" onPress={onBack} style={{ width: 44, height: 44, marginLeft: -8, alignItems: 'center', justifyContent: 'center' }} scale={0.9}><Icon name="chevron-left" size={26} c="onNavy" /></Tap>
@@ -31,7 +31,7 @@ function MobileBar({ back, onBack, title }: { back?: boolean; onBack?: () => voi
           <Tap accessibilityRole="search" accessibilityLabel="Buscar" onPress={palette.show} scale={0.88} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name="search" size={20} c="onNavyMuted" /></Tap>
           <Bell />
           <ThemeToggle onNavy />
-          <Tap accessibilityRole="button" accessibilityLabel="Minha conta" onPress={() => router.navigate('/conta')} scale={0.92} hitSlop={8}><UserAvatar size={38} /></Tap>
+          <Tap accessibilityRole="button" accessibilityLabel="Minha conta" onPress={() => router.navigate('/conta')} scale={0.92} hitSlop={8}><UserAvatar size={32} /></Tap>
         </>
       )}
     </View>
@@ -50,7 +50,7 @@ export function Screen({ title, right, children, footer, back, scroll = true, on
   const bg = color.page;
   const bar = !wide && !plain && (tabbed || back); // celular: barra azul no topo
   const inBar = bar && back; // título dentro da barra
-  const col = { width: '100%', maxWidth: width, alignSelf: 'center', gap: wide ? space.xl : space.lg } as const;
+  const col = { width: '100%', maxWidth: width, alignSelf: 'center', gap: wide ? space.xl : space.md } as const;
   const body = (
     <>
       {back && wide && <Tap accessibilityRole="button" accessibilityLabel="Voltar" onPress={onBack} style={s.back} scale={0.92}><Icon name="chevron-left" size={26} /></Tap>}
@@ -69,7 +69,7 @@ export function Screen({ title, right, children, footer, back, scroll = true, on
       {bar && <MobileBar back={back} onBack={onBack} title={title} />}
       {scroll ? (
         <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
-          contentContainerStyle={{ flexGrow: 1, justifyContent: center && wide ? 'center' : 'flex-start', padding: pad, paddingTop: bar ? 18 : back ? 4 : wide ? 36 : 16, paddingBottom: (footer || tabbed ? 24 : insets.bottom + 24) + (wide ? 24 : 0) }}>
+          contentContainerStyle={{ flexGrow: 1, justifyContent: center && wide ? 'center' : 'flex-start', padding: pad, paddingTop: bar ? 14 : back ? 4 : wide ? 36 : 12, paddingBottom: (footer || tabbed ? 24 : insets.bottom + 24) + (wide ? 24 : 0) }}>
           <View key={`${replay}-${scheme}`} style={col}>{body}</View>
         </ScrollView>
       ) : <View style={{ flex: 1, padding: pad }}><View style={col}>{body}</View></View>}

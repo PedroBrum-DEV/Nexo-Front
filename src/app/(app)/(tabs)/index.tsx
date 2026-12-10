@@ -86,9 +86,6 @@ export default function Home() {
 
   return (
     <Screen tabbed title={`${new Date().getHours() < 12 ? 'Bom dia' : new Date().getHours() < 18 ? 'Boa tarde' : 'Boa noite'}${firstName ? `, ${firstName}` : ''}`} width={1280}>
-      {show
-        ? <T c="muted" style={{ marginTop: wide ? -16 : -4 }}>{live && agents.length > 1 ? 'Seus agentes agendaram' : `${name} agendou`} <T v="label" num>{cur.agend} {cur.agend === 1 ? 'horário' : 'horários'}</T> {w === LAST ? 'até agora nesta semana' : `na semana de ${weekLabel(w)}`}.</T>
-        : <T c="muted" style={{ marginTop: wide ? -16 : -4 }}>{firstName ? `Olá, ${firstName}. ` : ''}Vamos deixar o seu atendimento no ar.</T>}
 
       {live && user?.features?.radar && <OwnerPanel wide={wide} />}
       {!wide && (

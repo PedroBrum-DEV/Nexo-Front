@@ -88,7 +88,6 @@ export default function Agenda() {
   let n = 0;
   return (
     <Screen tabbed title="Agenda" width={900}>
-      <T c="muted" style={{ marginTop: wide ? -12 : -4 }}>Reuniões e horários que os agentes marcaram, com dia, horário e link da chamada.</T>
       {!live ? <Empty title="A agenda mostra o que os agentes marcam de verdade" text="Ligue o app ao servidor (EXPO_PUBLIC_API_URL). Quando um cliente pedir uma reunião, o agente marca, manda o link do Meet pelo WhatsApp e ela aparece aqui." /> : (
         <>
           {tab === 'next' && noLink > 0 ? <Notice title={`${noLink} ${noLink === 1 ? 'reunião está' : 'reuniões estão'} sem link`}>Ligue o Google Agenda no servidor ou defina uma sala fixa no agente, e mande o link ao cliente pela conversa.</Notice> : null}

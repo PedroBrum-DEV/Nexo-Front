@@ -1,7 +1,11 @@
 // Tokens do painel "cofre noturno": fundo azul-noite (a marca, não preto), superfícies em camadas, azul para ação,
 // dourado só para dinheiro e destaque, verde só para "pago". Números de dinheiro e títulos em Instrument Serif.
 // Claro e escuro: `color` é um objeto vivo; applyScheme() troca os valores e as telas se redesenham (ver ThemeContext).
+import { Dimensions } from 'react-native';
 export const brand = { name: 'Nexo' };
+
+// Celular (tela estreita): escala de texto e alvos de toque mais compactos, para caber mais sem apertar.
+export const COMPACT = Dimensions.get('window').width < 600;
 
 const light = {
   bg: '#FFFFFF', // superfícies: cartões, campos
@@ -85,7 +89,7 @@ export function themed<T extends object>(make: () => T): T {
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export const radius = { sm: 8, md: 12, lg: 18, xl: 24, pill: 999 } as const;
-export const TOUCH = 48; // alvo mínimo (44 pt iOS, 48 dp Android)
+export const TOUCH = COMPACT ? 44 : 48; // alvo mínimo (44 pt iOS, 48 dp Android)
 export const TABBAR = 56;
 
 // Fontes: Instrument Sans (interface) e Instrument Serif (dinheiro e títulos). Carregadas no _layout raiz.
@@ -95,7 +99,16 @@ export const font = {
 } as const;
 
 // Escala fixa, razão ~1,25; a fonte define o peso (sem fontWeight, que no celular trocaria a família).
-export const type = {
+export const type = COMPACT ? {
+  caption: { fontSize: 11.5, lineHeight: 15, fontFamily: font.medium, letterSpacing: 0.1 },
+  small: { fontSize: 13, lineHeight: 18, fontFamily: font.regular },
+  body: { fontSize: 15, lineHeight: 22, fontFamily: font.regular },
+  label: { fontSize: 13.5, lineHeight: 18, fontFamily: font.semibold },
+  title: { fontSize: 16.5, lineHeight: 22, fontFamily: font.semibold, letterSpacing: -0.2 },
+  display: { fontSize: 28, lineHeight: 32, fontFamily: font.serif, letterSpacing: -0.4 },
+  money: { fontSize: 22, lineHeight: 26, fontFamily: font.serif, letterSpacing: -0.3 },
+  hero: { fontSize: 40, lineHeight: 44, fontFamily: font.serif, letterSpacing: -1 },
+} as const : {
   caption: { fontSize: 12, lineHeight: 16, fontFamily: font.medium, letterSpacing: 0.1 },
   small: { fontSize: 14, lineHeight: 20, fontFamily: font.regular },
   body: { fontSize: 16, lineHeight: 24, fontFamily: font.regular },

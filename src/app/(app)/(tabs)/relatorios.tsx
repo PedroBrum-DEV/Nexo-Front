@@ -62,7 +62,6 @@ export default function Relatorios() {
 
   return (
     <Screen tabbed title="Relatórios" width={1100}>
-      <T c="muted" style={{ marginTop: wide ? -12 : -4 }}>Resultados por período e por agente. Exporte para planilha ou PDF.</T>
 
       <Reveal i={0}>
         <Card style={{ gap: 16 }}>

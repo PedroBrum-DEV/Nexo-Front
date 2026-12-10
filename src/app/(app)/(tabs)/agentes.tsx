@@ -47,8 +47,7 @@ export default function Agentes() {
   const full = !!plan && agents.length >= plan.agents;
   return (
     <Screen tabbed width={1100} title="Agentes" right={agents.length > 0 && !full ? <Button label="Novo agente" icon="plus" small full={false} onPress={() => router.push('/agente/novo')} /> : undefined}>
-      <T c="muted" style={{ marginTop: wide ? -12 : -4 }}>Cada agente atende um número de WhatsApp com as instruções que você escreveu.{plan ? ` Plano ${plan.name}: ${agents.length} de ${plan.agents} ${plan.agents === 1 ? 'agente' : 'agentes'}.` : ''}</T>
-      {full && agents.length > 0 && <Notice title={`Você está usando ${plan!.agents === 1 ? 'o agente' : `os ${plan!.agents} agentes`} do plano ${plan!.name}`}>Para criar outro, fale com a equipe do Nexo para mudar de plano, ou remova um agente que não usa mais.</Notice>}
+      {full && agents.length > 0 && <Notice title="Limite de agentes atingido">Exclua um agente para criar outro.</Notice>}
       {loadError ? <ErrorState text={loadError} onRetry={reload} /> : null}
       {!loaded && <View style={{ gap: 16 }}><Skeleton h={20} w="40%" /><Skeleton h={14} w="70%" /><Skeleton h={20} w="50%" /><Skeleton h={14} w="60%" /></View>}
       {loaded && !loadError && agents.length === 0 && (

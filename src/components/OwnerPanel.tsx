@@ -60,7 +60,7 @@ export default function OwnerPanel({ wide }: { wide: boolean }) {
   const t = sales?.totals;
   const paid = useCountUp(t?.pago.cents ?? 0, 1300);
   const wait = t ? t.aguardando.cents + t.sem_cobranca.cents : 0;
-  const feed = items.filter((n) => n.type === 'radar').slice(0, 5);
+  const feed = items.filter((n) => n.type === 'radar').slice(0, wide ? 5 : 3);
   const month = sales ? monthLabel(sales.month).replace(/ de \d+$/, '') : '';
 
   const legend = (label: string, cents: number, swatch: string, opacity = 1) => (
@@ -72,14 +72,14 @@ export default function OwnerPanel({ wide }: { wide: boolean }) {
   );
 
   return (
-    <View style={{ gap: wide ? 24 : 16 }}>
-      <Card glow="gold" pad={wide ? 32 : 20}>
+    <View style={{ gap: wide ? 24 : 12 }}>
+      <Card glow="gold" pad={wide ? 32 : 16}>
         <View style={wide ? { flexDirection: 'row', gap: 40 } : { gap: 24 }}>
-          <View style={{ flex: wide ? 3 : undefined, gap: 18 }}>
+          <View style={{ flex: wide ? 3 : undefined, gap: wide ? 18 : 12 }}>
             <View style={{ gap: 6 }}>
               <T v="label" c="goldDeep">Recebido em {month || 'este mês'}</T>
               {!t ? <Skeleton h={60} w="70%" /> : (
-                <T v="hero" c="gold" num accessibilityLabel={`Recebido: ${money(t.pago.cents)}`} style={!wide ? { fontSize: 48, lineHeight: 52 } : undefined}>{money(paid)}</T>
+                <T v="hero" c="gold" num accessibilityLabel={`Recebido: ${money(t.pago.cents)}`} style={undefined}>{money(paid)}</T>
               )}
               {t ? <T c="muted">de <T v="label" c="ink" num>{money(t.fechado.cents)}</T> em {t.fechado.n} {t.fechado.n === 1 ? 'venda fechada' : 'vendas fechadas'}</T> : null}
             </View>
@@ -101,7 +101,7 @@ export default function OwnerPanel({ wide }: { wide: boolean }) {
               <Button label="Abrir o Radar" icon="target" variant="ghost" small full={false} onPress={() => router.push('/radar')} />
             </View>
           </View>
-          <View style={{ flex: wide ? 2 : undefined, gap: 4, ...(wide ? { borderLeftWidth: 1, borderLeftColor: color.line, paddingLeft: 32 } : { borderTopWidth: 1, borderTopColor: color.line, paddingTop: 18 }) }}>
+          <View style={{ flex: wide ? 2 : undefined, gap: 4, ...(wide ? { borderLeftWidth: 1, borderLeftColor: color.line, paddingLeft: 32 } : { borderTopWidth: 1, borderTopColor: color.line, paddingTop: 12 }) }}>
             <T v="label" c="muted" style={{ marginBottom: 6 }}>Últimos movimentos</T>
             {!feed.length && <T v="small" c="muted">Respostas de empresas, vendas fechadas e comprovantes aparecem aqui.</T>}
             {feed.map((n) => {
@@ -121,7 +121,7 @@ export default function OwnerPanel({ wide }: { wide: boolean }) {
         </View>
       </Card>
 
-      <View style={wide ? { flexDirection: 'row', gap: 24 } : { gap: 16 }}>
+      <View style={wide ? { flexDirection: 'row', gap: 24 } : { gap: 12 }}>
         <Card style={{ flex: wide ? 3 : undefined, gap: 12 }}>
           <SectionTitle right={<LinkButton label="Abrir a agenda" onPress={() => router.push('/agenda')} />}>Próximas reuniões</SectionTitle>
           {!meet ? <Skeleton h={60} /> : !meet.length ? <T v="small" c="muted">Nenhuma reunião marcada. Quando a IA marcar uma conversa por vídeo com uma empresa, ela aparece aqui.</T> : meet.map((m, i) => (

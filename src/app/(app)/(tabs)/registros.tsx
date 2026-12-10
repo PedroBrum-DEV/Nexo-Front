@@ -90,7 +90,6 @@ export default function Registros() {
   );
   return (
     <Screen tabbed title="Para decidir" width={1100}>
-      <T c="muted" style={{ marginTop: wide ? -12 : -4 }}>O que o agente não soube resolver sozinho.</T>
       {loadError ? <ErrorState text={loadError} onRetry={reload} /> : null}
       {wide ? (
         <Card pad={0}>

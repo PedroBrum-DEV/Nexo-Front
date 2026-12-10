@@ -5,5 +5,5 @@ export const WIDE = 900;
 export function useLayout() {
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
-  return { width, wide, pad: wide ? 40 : 20 };
+  return { width, wide, pad: wide ? 40 : 14 };
 }
