@@ -3,7 +3,7 @@ import { Linking, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { live, remote } from '../../../lib/api';
 import { ASK_COMPANY } from '../../../lib/iris';
-import { toTab } from '../../../lib/nav';
+import { openChat, toTab } from '../../../lib/nav';
 import { useApp } from '../../../lib/store';
 import { useTheme } from '../../../lib/ThemeContext';
 import { useLayout } from '../../../lib/layout';
@@ -11,6 +11,7 @@ import { fmtPhone } from '../../../lib/format';
 import { color } from '../../../lib/theme';
 import { MATCH_LABEL, SITE_LABEL, STATUS_LABEL, alreadySent, blocker, ratingText, waLink, when, type Prospect, type RadarOverview } from '../../../lib/radar';
 import { Button, Card, Chip, Divider, Empty, ErrorState, ErrorText, Icon, LinkButton, Pill, Reveal, SectionTitle, Segmented, Skeleton, T, TextField } from '../../../components/ui';
+import CompanyLogo from '../../../components/CompanyLogo';
 import { Screen } from '../../../components/Screen';
 
 export default function Empresa() {
@@ -68,7 +69,7 @@ export default function Empresa() {
 
   // o WhatsApp abre no mesmo toque (o navegador bloqueia se esperar a rede); depois o servidor conta o contato
   const send = () => { open(waLink(p.whatsapp!, msg)); run('send', () => remote.prospectContacted(p.id, msg), 'Contato registrado. Se não enviou, toque em “Não enviei”.'); };
-  const ask = (text: string) => run('iris', async () => { await remote.irisSay(text, p.id); toTab({ pathname: '/iris', params: { empresa: p.id } }); });
+  const ask = (text: string) => run('iris', async () => { await remote.irisSay(text, p.id); openChat(p.id); });
 
   const pills = (
     <>
@@ -87,7 +88,10 @@ export default function Empresa() {
   const header = (
     <Card style={{ gap: 12 }}>
       {wide ? <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>{pills}</View> : null}
-      <T c="muted">{[p.nicho, p.address].filter(Boolean).join(' · ')}</T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <CompanyLogo name={p.name} logo={p.logo} photo={p.photo} size={60} />
+        <T c="muted" style={{ flex: 1 }}>{[p.nicho, p.address].filter(Boolean).join(' · ')}</T>
+      </View>
       {p.rating ? <T v="small">{ratingText(p.rating, p.reviews)} no Google</T> : null}
       <View style={{ gap: 6 }}>
         {p.phone ? <T v="small">Telefone: {p.phone}{p.whatsapp ? ' · tem WhatsApp' : ''}</T> : p.whatsapp ? <T v="small">WhatsApp: +{p.whatsapp} (achado no site)</T> : <T v="small" c="muted">Sem telefone cadastrado no mapa</T>}
@@ -118,7 +122,7 @@ export default function Empresa() {
       <SectionTitle>Estudar com a Íris</SectionTitle>
       <T v="small" c="muted">Ela pesquisa a empresa e responde na conversa, com a fonte de cada dado.</T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{ASK_COMPANY.map((a) => <Chip key={a} label={a} onPress={() => ask(a)} />)}</View>
-      <Button label="Abrir a conversa" icon="message-circle" variant="secondary" small full={false} loading={busy === 'iris'} onPress={() => toTab({ pathname: '/iris', params: { empresa: p.id } })} />
+      <Button label="Abrir a conversa" icon="iris" variant="secondary" small full={false} loading={busy === 'iris'} onPress={() => openChat(p.id)} />
     </Card>
   );
 

@@ -15,7 +15,7 @@ type IconName = React.ComponentProps<typeof Icon>['name'];
 type Item = { label: string; path: string; icon: IconName };
 const ITEMS: Item[] = [
   { label: 'Radar', path: '/radar', icon: 'target' },
-  { label: 'Íris', path: '/iris', icon: 'message-circle' },
+  { label: 'Íris', path: '/iris', icon: 'iris' },
   { label: 'Agenda', path: '/agenda', icon: 'calendar' },
 ];
 const ROW = 42, GAP = 2;
@@ -54,7 +54,7 @@ export default function Sidebar() {
           return (
             <Pressable key={it.path} onPress={() => router.navigate(it.path as never)} accessibilityRole="link" accessibilityState={{ selected: on }} accessibilityLabel={it.label} {...({ 'aria-current': on ? 'page' : undefined } as object)}
               style={(st) => [s.item, { marginBottom: GAP }, !on && (st as { hovered?: boolean }).hovered ? { backgroundColor: 'rgba(255,255,255,0.04)' } : null]}>
-              <Icon name={it.icon} size={18} c={on ? 'gold' : 'onNavyMuted'} />
+              <Icon name={it.icon} size={it.icon === 'iris' ? 20 : 18} c={on ? 'gold' : 'onNavyMuted'} />
               <T v="label" c={on ? 'onNavy' : 'onNavyMuted'} style={{ flex: 1, fontSize: 14.5 }}>{it.label}</T>
             </Pressable>
           );

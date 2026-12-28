@@ -5,7 +5,7 @@ export const live = Boolean(BASE);
 import { setOffline } from './net';
 import type { PlanInfo } from './plans';
 import type { Prospect, RadarOverview } from './radar';
-import type { IrisChat, IrisDoc, IrisDocFull } from './iris';
+import type { IrisChat, IrisChatRow, IrisDoc, IrisDocFull } from './iris';
 import type { Meeting } from './agenda';
 
 let sessionToken = '';
@@ -86,6 +86,7 @@ export const remote = {
   iris: (company?: string | null) => call<IrisChat>('GET', `/api/iris/chat${company ? `?empresa=${encodeURIComponent(company)}` : ''}`),
   irisSay: (message: string, companyId?: string | null, docs: string[] = []) => call<IrisChat>('POST', '/api/iris/chat', { message, ...(companyId ? { companyId } : {}), docs }),
   irisClear: (company?: string | null) => call('DELETE', `/api/iris/chat${company ? `?empresa=${encodeURIComponent(company)}` : ''}`),
+  irisChats: () => call<IrisChatRow[]>('GET', '/api/iris/chats'),
   irisDocs: () => call<IrisDoc[]>('GET', '/api/iris/docs'),
   irisDoc: (id: string) => call<IrisDocFull>('GET', `/api/iris/docs/${id}`),
   irisUpload: (b: { name: string; base64: string; companyId?: string }) => call<IrisDoc>('POST', '/api/iris/docs', b),

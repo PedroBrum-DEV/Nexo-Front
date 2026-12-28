@@ -4,7 +4,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { download, live, remote } from '../../../lib/api';
 import { saveFile, savePdf } from '../../../lib/export';
 import { docHtml, fileName, type IrisDocFull } from '../../../lib/iris';
-import { leave, toTab } from '../../../lib/nav';
+import { leave, openChat } from '../../../lib/nav';
 import { useApp } from '../../../lib/store';
 import { useTheme } from '../../../lib/ThemeContext';
 import { color } from '../../../lib/theme';
@@ -35,7 +35,7 @@ export default function Documento() {
         <Button label="Baixar Word" icon="download" small full={false} loading={busy === 'word'} onPress={() => run('word', async () => saveFile(`${fileName(d.title)}.docx`, await download(`/api/iris/docs/${d.id}/docx`), WORD))} />
         {/* o PDF sai do texto; quando existe o Word original, ele guarda a formatação e o PDF deve sair dele */}
         {d.word ? null : <Button label="PDF" icon="printer" variant="secondary" small full={false} loading={busy === 'pdf'} onPress={() => run('pdf', () => savePdf(docHtml(d.title, d.content), d.title))} />}
-        <Button label={d.kind === 'modelo' ? 'Pedir uma cópia' : 'Pedir mudança'} icon="message-circle" variant="secondary" small full={false} onPress={() => toTab({ pathname: '/iris', params: { doc: d.id, titulo: d.title, ...(d.companyId ? { empresa: d.companyId } : {}) } })} />
+        <Button label={d.kind === 'modelo' ? 'Pedir uma cópia' : 'Pedir mudança'} icon="iris" variant="secondary" small full={false} onPress={() => openChat(d.companyId ?? 'geral', { id: d.id, title: d.title })} />
       </View>
       {d.changes.length ? (
         <Card style={{ gap: 8 }}>

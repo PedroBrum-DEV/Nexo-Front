@@ -1,22 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Linking, View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { live, remote } from '../../../lib/api';
 import { STUDY } from '../../../lib/iris';
 import { useApp } from '../../../lib/store';
 import { useTheme } from '../../../lib/ThemeContext';
+import { openChat } from '../../../lib/nav';
 import { useLayout } from '../../../lib/layout';
 import { takeRequest } from '../../../lib/pedido';
 import { norm } from '../../../lib/format';
-import { color } from '../../../lib/theme';
-import { FILTERS, IDEAS, MATCH_LABEL, SITE_LABEL, STATUS_LABEL, count, matches, ratingText, searchError, searchLabel, searchResult, usageLeft, type Filter, type ProspectSummary, type RadarOverview } from '../../../lib/radar';
+import { FILTERS, IDEAS, MATCH_LABEL, SITE_LABEL, STATUS_LABEL, count, district, matches, ratingText, searchError, searchLabel, searchResult, usageLeft, type Filter, type ProspectSummary, type RadarOverview } from '../../../lib/radar';
 import { Button, Card, Check, Chip, Chips, Empty, ErrorState, ErrorText, Icon, Pill, Reveal, Skeleton, T, Tap, TextField } from '../../../components/ui';
+import CompanyLogo from '../../../components/CompanyLogo';
 import { Screen } from '../../../components/Screen';
 
 const PAGE = 30;
 
 function ProspectCard({ p, i, busy, onStudy, onDiscard }: { p: ProspectSummary; i: number; busy: boolean; onStudy: () => void; onDiscard: () => void }) {
-  const [broken, setBroken] = useState(false); // foto que não abre: o cartão fica sem ela
   const [site, siteTone] = SITE_LABEL[p.siteStatus];
   const [st, stTone] = STATUS_LABEL[p.status];
   const open = () => router.push({ pathname: '/radar/[id]', params: { id: p.id } });
@@ -24,11 +24,10 @@ function ProspectCard({ p, i, busy, onStudy, onDiscard }: { p: ProspectSummary; 
     <Reveal i={Math.min(i, 8)}>
       <Card style={{ gap: 12 }}>
         <Tap onPress={open} accessibilityRole="button" accessibilityLabel={`${p.name}. ${site}. ${st}`} scale={0.99} style={{ flexDirection: 'row', gap: 14, alignItems: 'flex-start' }}>
-          {p.photo && !broken ? <Image source={{ uri: p.photo }} style={{ width: 64, height: 64, borderRadius: 12, backgroundColor: color.subtle }} onError={() => setBroken(true)} accessibilityIgnoresInvertColors />
-            : null}
+          <CompanyLogo name={p.name} logo={p.logo} photo={p.photo} size={56} />
           <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
             <T v="title" style={{ fontSize: 17 }} numberOfLines={2}>{p.name}</T>
-            <T v="small" c="muted" numberOfLines={1}>{[p.nicho, p.bairro && p.inBairro ? p.bairro : p.address?.split(',').slice(-2, -1)[0]?.split(' - ').pop(), ratingText(p.rating, p.reviews)].filter(Boolean).join(' · ')}</T>
+            <T v="small" c="muted" numberOfLines={1}>{[p.nicho, district(p), ratingText(p.rating, p.reviews)].filter(Boolean).join(' · ')}</T>
             <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
               {p.fit ? <Pill tone={MATCH_LABEL[p.fit.match][1]}>{MATCH_LABEL[p.fit.match][0]}</Pill> : null}
               {(!p.fit || p.siteOffer) && <Pill tone={siteTone}>{site}{p.siteStatus === 'ultrapassado' ? ` · ${p.siteScore}` : ''}</Pill>}
@@ -41,7 +40,7 @@ function ProspectCard({ p, i, busy, onStudy, onDiscard }: { p: ProspectSummary; 
           </View>
         </Tap>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          {p.status === 'pronto' ? <Button label="Ver a mensagem" icon="send" small full={false} onPress={open} /> : p.status === 'novo' ? <Button label="Estudar com a Íris" icon="message-circle" small full={false} loading={busy} onPress={onStudy} hint="A Íris pesquisa a empresa e escreve a abordagem" /> : <Button label="Abrir" variant="secondary" small full={false} onPress={open} />}
+          {p.status === 'pronto' ? <Button label="Ver a mensagem" icon="send" small full={false} onPress={open} /> : p.status === 'novo' ? <Button label="Estudar com a Íris" icon="iris" small full={false} loading={busy} onPress={onStudy} hint="A Íris pesquisa a empresa e escreve a abordagem" /> : <Button label="Abrir" variant="secondary" small full={false} onPress={open} />}
           {p.fit?.match === 'conferir' && p.instagram ? <Button label="Ver Instagram" icon="instagram" variant="secondary" small full={false} onPress={() => { Linking.openURL(p.instagram!).catch(() => {}); }} /> : null}
           {(p.status === 'novo' || p.status === 'pronto') && <Button label="Descartar" variant="ghost" small full={false} disabled={busy} onPress={onDiscard} />}
         </View>
@@ -89,11 +88,12 @@ export default function Radar() {
   }, []);
   // atualiza sozinho: rápido enquanto há busca ou pesquisa em andamento, devagar no resto do tempo
   const busy = !!data && (data.searches.some((s) => s.status === 'running') || data.prospects.some((p) => p.status === 'preparando'));
+  const logos = !!data?.logosPending;
   useFocusEffect(useCallback(() => {
     load();
-    const t = setInterval(load, busy ? 3000 : 20000);
+    const t = setInterval(load, busy ? 3000 : logos ? 5000 : 20000);
     return () => clearInterval(t);
-  }, [load, busy]));
+  }, [load, busy, logos]));
 
   const search = async () => {
     const e = searchError(cidade, pedido);
@@ -112,7 +112,7 @@ export default function Radar() {
 
   const study = async (p: ProspectSummary) => {
     setBusyId(p.id);
-    try { await remote.irisSay(STUDY, p.id); router.navigate({ pathname: '/iris', params: { empresa: p.id } }); } catch (e) { say((e as Error).message); }
+    try { await remote.irisSay(STUDY, p.id); openChat(p.id); } catch (e) { say((e as Error).message); }
     setBusyId(null);
   };
 

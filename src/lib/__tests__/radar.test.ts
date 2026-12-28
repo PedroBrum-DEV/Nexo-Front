@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocker, count, isLead, matches, searchResult, needsSite, ratingText, searchError, searchLabel, waLink, type ProspectSummary } from '../radar';
+import { blocker, count, isLead, matches, searchResult, needsSite, ratingText, searchError, searchLabel, waLink, type ProspectSummary, district } from '../radar';
 
 const base: ProspectSummary = { id: 'p', name: 'Barbearia Silva', reviews: 0, inBairro: true, siteStatus: 'sem_site', siteScore: 100, siteIssues: [], status: 'novo', photoCount: 0, prepared: false, createdAt: 0, updatedAt: 0 };
 const p = (o: Partial<ProspectSummary>): ProspectSummary => ({ ...base, ...o });
@@ -66,4 +66,13 @@ describe('primeiro contato pelo WhatsApp do usuário', () => {
     expect(blocker({ whatsapp: '55' }, 'Oi!', { planPerDay: 0, sentToday: 50 })).toBe('');
   });
   it('link com o texto pronto', () => expect(waLink('+55 41 99999-0000', 'Oi, tudo bem?\nSou o Zé & cia')).toBe('https://wa.me/5541999990000?text=Oi%2C%20tudo%20bem%3F%0ASou%20o%20Z%C3%A9%20%26%20cia'));
+});
+
+describe('bairro do cartão', () => {
+  const b = { inBairro: true, cidade: 'São Paulo' };
+  it('número da rua não é bairro', () => {
+    expect(district({ ...b, address: 'Rua das Flores, 140, São Paulo' })).toBe('São Paulo');
+    expect(district({ ...b, address: 'Rua das Flores, 140 - Pinheiros, São Paulo' })).toBe('Pinheiros');
+    expect(district({ ...b, bairro: 'Moema', address: 'Rua X, 1, São Paulo' })).toBe('Moema');
+  });
 });

@@ -30,7 +30,7 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
     const go = (path: string) => () => router.navigate(path as never);
     return [
       { id: 'p-radar', group: 'Ir para', label: 'Radar', hint: 'Diga que empresas você procura', icon: 'target', run: go('/radar'), keys: 'empresas prospeccao clientes buscar' },
-      { id: 'p-iris', group: 'Ir para', label: 'Íris', hint: 'Estudar empresas, escrever abordagens e documentos', icon: 'message-circle', run: go('/iris'), keys: 'ia inteligencia artificial contrato proposta documento assistente' },
+      { id: 'p-iris', group: 'Ir para', label: 'Íris', hint: 'Estudar empresas, escrever abordagens e documentos', icon: 'iris', run: go('/iris'), keys: 'ia inteligencia artificial contrato proposta documento assistente' },
       { id: 'p-agenda', group: 'Ir para', label: 'Agenda', hint: 'Suas reuniões', icon: 'calendar', run: go('/agenda'), keys: 'reunioes horarios calendario' },
       { id: 'p-conta', group: 'Ir para', label: 'Conta', hint: 'Plano, foto, senha e aparência', icon: 'user', run: go('/conta'), keys: 'perfil senha foto avatar tema plano' },
       { id: 'p-priv', group: 'Ir para', label: 'Privacidade e dados', hint: 'Baixar meus dados, excluir conta', icon: 'shield', run: go('/privacidade'), keys: 'lgpd exportar excluir apagar' },

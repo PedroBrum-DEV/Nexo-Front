@@ -2,13 +2,13 @@ import { useEffect } from 'react';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Tabs } from 'expo-router';
 import { View } from 'react-native';
-import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLayout } from '../../../lib/layout';
 import { useTheme } from '../../../lib/ThemeContext';
 import { color, font, TABBAR } from '../../../lib/theme';
+import { Icon } from '../../../components/ui';
 
-type IconName = React.ComponentProps<typeof Feather>['name'];
+type IconName = React.ComponentProps<typeof Icon>['name'];
 // Aba ativa: o ícone fica azul e ganha uma pílula de fundo que cresce (resposta ao toque, não enfeite).
 function TabIcon({ name, c, focused }: { name: IconName; c: string; focused: boolean }) {
   const p = useSharedValue(focused ? 1 : 0);
@@ -17,7 +17,7 @@ function TabIcon({ name, c, focused }: { name: IconName; c: string; focused: boo
   return (
     <View style={{ width: 52, height: 30, alignItems: 'center', justifyContent: 'center' }}>
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 15, backgroundColor: color.soft }, pill]} />
-      <Feather name={name} size={20} color={focused ? color.primary : c} />
+      <Icon name={name} size={name === 'iris' ? 23 : 20} tint={focused ? color.primary : c} />
     </View>
   );
 }
@@ -37,7 +37,7 @@ export default function TabsLayout() {
     }}>
       <Tabs.Screen name="index" options={{ title: 'Nexo', ...hidden }} />
       <Tabs.Screen name="radar" options={{ title: 'Radar', tabBarIcon: icon('target') }} />
-      <Tabs.Screen name="iris" options={{ title: 'Íris', tabBarIcon: icon('message-circle') }} />
+      <Tabs.Screen name="iris" options={{ title: 'Íris', tabBarIcon: icon('iris') }} />
       <Tabs.Screen name="agenda" options={{ title: 'Agenda', tabBarIcon: icon('calendar') }} />
       <Tabs.Screen name="conta" options={{ title: 'Conta', ...hidden }} />
     </Tabs>

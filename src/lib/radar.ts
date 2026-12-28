@@ -7,7 +7,7 @@ export type PillTone = 'ia' | 'gold' | 'mute' | 'red' | 'green';
 /** O quanto a empresa combina com o pedido da busca. "conferir" = o servidor não conseguiu confirmar. */
 export type Fit = { match: 'sim' | 'conferir' | 'nao'; score: number; reasons: string[]; offer?: string | null; pedido?: string | null };
 export type ProspectSummary = {
-  fit?: Fit | null; instagram?: string | null; siteOffer?: boolean;
+  fit?: Fit | null; instagram?: string | null; logo?: string | null; siteOffer?: boolean;
   id: string; name: string; nicho?: string | null; bairro?: string | null; cidade?: string | null; address?: string | null;
   phone?: string | null; whatsapp?: string | null; website?: string | null; rating?: number | null; reviews: number; inBairro: boolean;
   siteStatus: SiteStatus; siteScore: number; siteIssues: string[]; status: Status; searchId?: string; photo?: string | null; photoCount: number;
@@ -36,7 +36,15 @@ export type RadarOverview = {
   limits: { planPerDay: number; sentToday: number }; // primeiros contatos do dia (planPerDay 0 = sem limite)
   searches: Search[];
   prospects: ProspectSummary[];
+  logosPending?: boolean; // o servidor ainda está buscando logos das empresas antigas
 };
+
+/** Bairro para a lista. O endereço sem bairro termina em "rua, número, cidade": número não é bairro. */
+export function district(p: Pick<ProspectSummary, 'bairro' | 'inBairro' | 'address' | 'cidade'>): string {
+  if (p.bairro && p.inBairro) return p.bairro;
+  const part = p.address?.split(',').slice(-2, -1)[0]?.split(' - ').slice(1).pop()?.trim() ?? '';
+  return /[a-zà-ú]{3}/i.test(part) ? part : p.cidade ?? '';
+}
 
 export const SITE_LABEL: Record<SiteStatus, [string, PillTone]> = {
   pendente: ['Conferindo o site…', 'mute'], sem_site: ['Sem site', 'red'], so_redes: ['Só redes sociais', 'red'], fora_do_ar: ['Site fora do ar', 'red'],

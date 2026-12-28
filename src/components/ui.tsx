@@ -8,6 +8,7 @@ import * as Haptics from 'expo-haptics';
 import { COMPACT, color, font, getScheme, radius, space, themed, TOUCH, type, type ColorName, type TypeName } from '../lib/theme';
 import { byTab } from '../lib/transition';
 import { initials } from '../lib/format';
+import { IrisIcon } from './IrisMark';
 import { useLayout } from '../lib/layout';
 import { useTheme } from '../lib/ThemeContext';
 import { useAutofillSync } from '../lib/field';
@@ -32,8 +33,11 @@ export function T({ v = 'body', c = 'ink', num, style, children, ...rest }: TPro
   return <Text {...rest} style={[type[v], { color: color[c] }, num && { fontVariant: ['tabular-nums'] }, flat, fix]}>{children}</Text>;
 }
 
-export function Icon({ name, size = 20, c = 'ink' }: { name: React.ComponentProps<typeof Feather>['name']; size?: number; c?: ColorName }) { useTheme();
-  return <Feather name={name} size={size} color={color[c]} accessible={false} importantForAccessibility="no-hide-descendants" />;
+/** Ícones da biblioteca, mais o da Íris, que é nosso. tint = cor solta, para a barra de abas. */
+export type IconName = React.ComponentProps<typeof Feather>['name'] | 'iris';
+export function Icon({ name, size = 20, c = 'ink', tint }: { name: IconName; size?: number; c?: ColorName; tint?: string }) { useTheme();
+  if (name === 'iris') return <IrisIcon size={size} tint={tint ?? color[c]} dot={c === 'onPrimary' ? color.onPrimary : undefined} />;
+  return <Feather name={name} size={size} color={tint ?? color[c]} accessible={false} importantForAccessibility="no-hide-descendants" />;
 }
 
 // ---------- toque: escala 0,97 em 100 ms na pressão (Emil Kowalski, animate-expo) ----------
@@ -56,7 +60,7 @@ export function Tap({ style, scale = 0.96, disabled, onPressIn, onPressOut, hitS
 // ---------- botões: mesmo formato em todas as telas ----------
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'gold';
 export function Button({ label, onPress, variant = 'primary', disabled, loading, full = true, small, icon, hint }: {
-  label: string; onPress?: () => void; variant?: Variant; disabled?: boolean; loading?: boolean; full?: boolean; small?: boolean; icon?: React.ComponentProps<typeof Feather>['name']; hint?: string;
+  label: string; onPress?: () => void; variant?: Variant; disabled?: boolean; loading?: boolean; full?: boolean; small?: boolean; icon?: IconName; hint?: string;
 }) {
   useTheme();
   const [down, setDown] = useState(false);

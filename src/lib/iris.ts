@@ -1,7 +1,9 @@
 // Íris: a assistente do Nexo. Tipos da API e funções puras (testadas em __tests__/iris.test.ts).
 export type IrisLink = { type: 'doc' | 'empresa' | 'reuniao'; id: string; label: string };
-export type IrisMsg = { at: number; w: 'u' | 'i'; text: string; links: IrisLink[] };
-export type IrisChat = { companyId?: string | null; company?: string | null; msgs: IrisMsg[]; working: boolean; used: number; limit: number; ai: boolean };
+export type IrisMsg = { at: number; w: 'u' | 'i'; text: string; links: IrisLink[]; failed?: boolean };
+export type IrisChat = { companyId?: string | null; company?: string | null; logo?: string | null; msgs: IrisMsg[]; working: boolean; step?: string | null; used: number; limit: number; ai: boolean };
+/** Uma linha da lista de conversas. companyId vazio = conversa geral. */
+export type IrisChatRow = { companyId?: string | null; company?: string | null; logo?: string | null; who?: 'u' | 'i'; working?: boolean; last: string; updatedAt: number };
 export type IrisDoc = { id: string; title: string; kind: 'modelo' | 'documento'; companyId?: string | null; company?: string | null; word: boolean; at: number; updatedAt: number };
 export type IrisDocFull = IrisDoc & { content: string; changes: string[]; source?: string | null };
 
@@ -10,6 +12,24 @@ export const ASK_COMPANY: string[] = ['Estude esta empresa e escreva uma abordag
 export const ASK_GENERAL: string[] = ['Quais empresas do Radar devo abordar primeiro?', 'Crie um modelo de proposta', 'Marque uma reunião com …'];
 export const ASK_DOC: string[] = ['Faça um igual, mas para a empresa …', 'Mude no documento: …', 'Resuma os pontos principais'];
 export const STUDY = ASK_COMPANY[0]!;
+
+/** A resposta não saiu: a conversa oferece tentar de novo. O texto cobre as falhas gravadas antes de existir a marca. */
+export const didFail = (m: Pick<IrisMsg, 'w' | 'text' | 'failed'>) => m.w === 'i' && (!!m.failed || m.text.startsWith('Tive um problema para responder agora'));
+/** Pedido que fala "esta empresa": a mensagem mostra o logo e o nome dela. */
+export const aboutCompany = (m: Pick<IrisMsg, 'w' | 'text'>) => m.w === 'u' && /\besta empresa\b/i.test(m.text);
+/** O que aparece no lugar de "digitando". */
+export const stepText = (step?: string | null) => (step ? `${step[0]!.toUpperCase()}${step.slice(1)}…` : 'digitando…');
+export const clock = (at: number) => new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const days = (at: number, now: number) => Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
+export function dayLabel(at: number, now = Date.now()) {
+  const n = days(at, now);
+  return n <= 0 ? 'Hoje' : n === 1 ? 'Ontem' : new Date(at).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', ...(new Date(at).getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) });
+}
+/** Hora de hoje, "Ontem" ou a data curta. */
+export function shortWhen(at: number, now = Date.now()) {
+  const n = days(at, now);
+  return n <= 0 ? clock(at) : n === 1 ? 'Ontem' : new Date(at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+}
 
 /** Quebra a resposta em linhas simples: a IA às vezes usa marcas de Markdown que o chat não desenha. */
 export function lines(text: string): { text: string; kind: 'p' | 'li' | 'h' }[] {

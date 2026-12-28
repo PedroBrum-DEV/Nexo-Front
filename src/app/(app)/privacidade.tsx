@@ -12,7 +12,7 @@ import { Button, Card, Divider, ErrorText, haptic, Icon, Notice, PasswordField, 
 const ITEMS: [React.ComponentProps<typeof Icon>['name'], string][] = [
   ['user', 'Seus dados de conta: nome, e-mail, data de nascimento e, se você informou, CPF ou CNPJ'],
   ['target', 'No Radar: as buscas, as empresas encontradas, as mensagens escritas, suas anotações e quem pediu para não ser contatado'],
-  ['message-circle', 'Suas conversas com a Íris. Para responder, o texto e os documentos que ela lê passam pelo serviço de IA contratado pelo Nexo'],
+  ['iris', 'Suas conversas com a Íris. Para responder, o texto e os documentos que ela lê passam pelo serviço de IA contratado pelo Nexo'],
   ['file-text', 'Os documentos que você enviou e os que a Íris criou'],
   ['calendar', 'Suas reuniões. No app do celular, elas também são copiadas para o calendário do aparelho, se você permitir'],
   ['image', 'A foto de perfil ou o avatar e as preferências (como o tema)'],

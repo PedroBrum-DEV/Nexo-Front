@@ -27,7 +27,7 @@ function Shell() {
       {wide && <Sidebar />}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: wide ? color.page : color.bg } }} />
-        <Toast toast={toast} onDismiss={dismiss} bottom={(wide ? 24 : insets.bottom + TABBAR + 20) + (pathname === '/iris' ? 72 : 0)} />
+        <Toast toast={toast} onDismiss={dismiss} bottom={(wide ? 24 : insets.bottom + TABBAR + 20) + (pathname === '/iris' || pathname.startsWith('/conversa') ? 72 : 0)} />
       </View>
     </View>
     </PaletteProvider>
