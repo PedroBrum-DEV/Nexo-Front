@@ -9,7 +9,7 @@ import { useTheme } from '../../../lib/ThemeContext';
 import { live, remote } from '../../../lib/api';
 import { useApp } from '../../../lib/store';
 import { useLayout } from '../../../lib/layout';
-import { color } from '../../../lib/theme';
+import { color, COMPACT } from '../../../lib/theme';
 import { maskCNPJ, maskCPF, passwordOk, passwordRules } from '../../../lib/validators';
 import { AvatarView, PRESETS } from '../../../components/UserAvatar';
 import { Screen } from '../../../components/Screen';
@@ -28,7 +28,7 @@ function NavRow({ icon, label, hint, onPress }: { icon: React.ComponentProps<typ
   );
 }
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return <View style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><T c="muted">{label}</T><View style={{ flexShrink: 1, alignItems: 'flex-end' }}>{children}</View></View>;
+  return <View style={{ minHeight: COMPACT ? 40 : 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><T c="muted">{label}</T><View style={{ flexShrink: 1, alignItems: 'flex-end' }}>{children}</View></View>;
 }
 
 export default function Conta() {
@@ -48,7 +48,7 @@ export default function Conta() {
   const [saving, setSaving] = useState(false);
   const refs = useRef<Partial<Record<'current' | 'next' | 'confirm', InputRef | null>>>({});
   // plano e uso do mês (com a API)
-  const [plan, setPlan] = useState<{ name: string; agents: number; agentsUsed: number; conversations: number; conversationsUsed: number; percent: number; status: string; changeMode: string } | null>(null);
+  const [plan, setPlan] = useState<{ name: string; contactsPerDay?: number; irisUsed: number; irisPerMonth: number; changeMode: string } | null>(null);
   useEffect(() => { if (live) remote.plan().then(setPlan).catch(() => {}); }, []);
   if (!user) return null;
   const shown = user.type === 'cnpj' ? user.company || user.name : user.name;
@@ -95,14 +95,17 @@ export default function Conta() {
     setSaving(false);
   };
 
+  const face = wide ? 104 : 64;
   const profile = (
     <Reveal i={0}>
-      <Card style={{ gap: 20, alignItems: 'center' }}>
-        <Tap onPress={() => toggle('avatar')} accessibilityRole="button" accessibilityLabel="Trocar foto de perfil" scale={0.96} style={{ width: 104, height: 104 }}>
-          <AvatarView choice={shownAvatar} name={shown} size={104} />
-          <View style={{ position: 'absolute', right: -2, bottom: -2, width: 36, height: 36, borderRadius: 18, backgroundColor: color.primary, borderWidth: 3, borderColor: color.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="camera" size={16} c="onPrimary" /></View>
+      <Card style={{ gap: wide ? 20 : 14, alignItems: 'center' }}>
+        <View style={wide ? { gap: 20, alignItems: 'center' } : { flexDirection: 'row', gap: 16, alignItems: 'center', width: '100%' }}>
+        <Tap onPress={() => toggle('avatar')} accessibilityRole="button" accessibilityLabel="Trocar foto de perfil" scale={0.96} style={{ width: face, height: face }}>
+          <AvatarView choice={shownAvatar} name={shown} size={face} />
+          <View style={{ position: 'absolute', right: -4, bottom: -4, width: face * 0.36, height: face * 0.36, borderRadius: 18, backgroundColor: color.primary, borderWidth: wide ? 3 : 2, borderColor: color.bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="camera" size={wide ? 16 : 11} c="onPrimary" /></View>
         </Tap>
-        <View style={{ alignItems: 'center', gap: 2 }}><T v="title" numberOfLines={1} style={{ fontSize: 22 }}>{shown}</T><T v="small" c="muted">{user.type === 'cnpj' ? 'Conta de empresa' : 'Conta pessoal'}</T></View>
+        <View style={{ alignItems: wide ? 'center' : 'flex-start', flexShrink: 1, gap: 2 }}><T v="title" numberOfLines={1} style={{ fontSize: wide ? 22 : 19 }}>{shown}</T><T v="small" c="muted">{user.type === 'cnpj' ? 'Conta de empresa' : 'Conta pessoal'}</T></View>
+        </View>
         <View style={{ flexDirection: 'row', gap: 8, width: '100%' }}>
           <View style={{ flex: 1 }}><Button label={busyPhoto ? 'Abrindo…' : 'Enviar foto'} icon="upload" small variant="secondary" loading={busyPhoto} onPress={pickPhoto} /></View>
           <View style={{ flex: 1 }}><Button label="Avatares" icon="smile" small variant={panel === 'avatar' ? 'primary' : 'secondary'} onPress={() => toggle('avatar')} /></View>
@@ -142,12 +145,12 @@ export default function Conta() {
         <Row label={user.type === 'cnpj' ? 'Empresa' : 'Nome'}><T v="label" numberOfLines={1}>{shown}</T></Row><Divider />
         {user.email && <><Row label="E-mail"><T v="label" numberOfLines={1}>{user.email}</T></Row><Divider /></>}
         {user.type === 'cnpj' && <><Row label="Responsável"><T v="label" numberOfLines={1}>{user.name}</T></Row><Divider /></>}
-        <Row label={docLabel}>
+        {user.type !== 'email' && <Row label={docLabel}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <T v="label" num accessibilityLabel={showDoc ? docFull : `${docLabel} oculto`}>{showDoc ? docFull : docHidden}</T>
             <Tap onPress={() => { haptic.select(); setShowDoc((v) => !v); }} accessibilityRole="button" accessibilityLabel={showDoc ? `Ocultar ${docLabel}` : `Mostrar ${docLabel}`} accessibilityState={{ selected: showDoc }} scale={0.88} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><EyeIcon open={showDoc} /></Tap>
           </View>
-        </Row>
+        </Row>}
       </Card>
     </Reveal>
   );
@@ -182,18 +185,20 @@ export default function Conta() {
     </Reveal>
   );
 
+  const pct = plan?.irisPerMonth ? Math.min(100, Math.round((plan.irisUsed / plan.irisPerMonth) * 100)) : 0;
   const planCard = live && plan ? (
     <Reveal i={2}>
       <Card style={{ gap: 12 }}>
-        <SectionTitle right={<Pill tone={plan.status === 'over' ? 'red' : plan.status === 'warning' ? 'gold' : 'green'}>{plan.status === 'over' ? 'Acima do limite' : plan.status === 'warning' ? 'Perto do limite' : 'Em dia'}</Pill>}>Plano {plan.name}</SectionTitle>
+        <SectionTitle right={<Pill tone={pct >= 100 ? 'red' : pct >= 80 ? 'gold' : 'green'}>{pct >= 100 ? 'No limite' : pct >= 80 ? 'Perto do limite' : 'Em dia'}</Pill>}>Plano {plan.name}</SectionTitle>
         <Divider />
-        <Row label="Agentes"><T v="label" num>{plan.agentsUsed} de {plan.agents}</T></Row>
-        <Divider />
-        <Row label="Conversas neste mês"><T v="label" num>{plan.conversationsUsed} de {plan.conversations}</T></Row>
-        <View style={{ height: 8, borderRadius: 4, backgroundColor: color.subtle, overflow: 'hidden' }} accessibilityLabel={`${Math.min(100, plan.percent)}% das conversas do mês`}>
-          <View style={{ width: `${Math.min(100, Math.max(2, plan.percent))}%`, height: 8, backgroundColor: plan.status === 'over' ? color.danger : plan.status === 'warning' ? color.gold : color.primary }} />
-        </View>
-        <T v="small" c="muted">{plan.changeMode === 'self' ? 'Você pode mudar de plano quando quiser.' : 'Para mudar de plano, fale com a equipe do Nexo.'} Passar do limite de conversas não corta o atendimento: você recebe um aviso.</T>
+        {plan.contactsPerDay ? <><Row label="Primeiros contatos por dia"><T v="label" num>até {plan.contactsPerDay}</T></Row><Divider /></> : null}
+        <Row label="Mensagens à Íris neste mês"><T v="label" num>{plan.irisPerMonth ? `${plan.irisUsed} de ${plan.irisPerMonth}` : plan.irisUsed}</T></Row>
+        {plan.irisPerMonth ? (
+          <View style={{ height: 8, borderRadius: 4, backgroundColor: color.subtle, overflow: 'hidden' }} accessibilityLabel={`${pct}% das mensagens do mês`}>
+            <View style={{ width: `${Math.max(2, pct)}%`, height: 8, backgroundColor: pct >= 100 ? color.danger : pct >= 80 ? color.gold : color.primary }} />
+          </View>
+        ) : null}
+        <T v="small" c="muted">{plan.changeMode === 'self' ? 'Você pode mudar de plano quando quiser.' : 'Para mudar de plano, fale com a equipe do Nexo.'}</T>
       </Card>
     </Reveal>
   ) : null;

@@ -1,16 +1,16 @@
-// Agenda: agrupa os horários por dia e decide o que mostrar. Funções puras (testadas em __tests__/agenda.test.ts).
-export type Appt = {
-  id: string; kind: 'reuniao' | 'atendimento'; status: 'booked' | 'cancelled'; start: number; end: number; durationMin: number;
-  name: string; service?: string | null; topic?: string | null; phone?: string | null; email?: string | null; meetUrl?: string | null;
-  confirm?: string | null; agentId: string; agentName?: string | null; conversationId?: string | null;
+// Agenda: reuniões do usuário. Funções puras (testadas em __tests__/agenda.test.ts).
+export type Meeting = {
+  id: string; title: string; start: number; end: number; durationMin: number; place?: string | null; notes?: string | null;
+  status: 'marcada' | 'cancelada'; companyId?: string | null; company?: string | null; updatedAt: number;
 };
-export type DayGroup = { key: string; label: string; items: Appt[] };
+export type DayGroup = { key: string; label: string; items: Meeting[] };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** AAAA-MM-DD no fuso do aparelho. */
 export const ymd = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+export const dmy = (ms: number) => { const d = new Date(ms); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`; };
 export const hhmm = (ms: number) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-const DAY = 86_400_000;
+export const DAY = 86_400_000;
 
 export function dayLabel(ms: number, now = Date.now()): string {
   const k = ymd(ms);
@@ -23,7 +23,7 @@ export function dayLabel(ms: number, now = Date.now()): string {
 }
 
 /** Agrupa por dia, mantendo a ordem recebida. */
-export function groupByDay(items: Appt[], now = Date.now()): DayGroup[] {
+export function groupByDay(items: Meeting[], now = Date.now()): DayGroup[] {
   const out: DayGroup[] = [];
   for (const a of items) {
     const key = ymd(a.start);
@@ -33,17 +33,40 @@ export function groupByDay(items: Appt[], now = Date.now()): DayGroup[] {
   }
   return out;
 }
+export const range = (a: Pick<Meeting, 'start' | 'end'>) => `${hhmm(a.start)}–${hhmm(a.end)}`;
 
-/** A chamada está perto de começar ou em andamento (de 10 min antes até o fim)? */
-export const isLive = (a: Appt, now = Date.now()) => a.status === 'booked' && now >= a.start - 10 * 60_000 && now <= a.end;
-/** Reunião marcada, ainda por vir, sem link: o dono precisa mandar. */
-export const needsLink = (a: Appt, now = Date.now()) => a.kind === 'reuniao' && a.status === 'booked' && !a.meetUrl && a.end > now;
+/** Coloca as barras (ou os dois-pontos) enquanto a pessoa digita só números. */
+export const maskDate = (v: string) => { const d = v.replace(/\D/g, '').slice(0, 8); return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('/'); };
+export const maskTime = (v: string) => { const d = v.replace(/\D/g, '').slice(0, 4); return d.length > 2 ? `${d.slice(0, 2)}:${d.slice(2)}` : d; };
+/** "05/01/2027" + "14:30" em milissegundos; null se o dia ou a hora não existir. */
+export function parseWhen(date: string, time: string): number | null {
+  const a = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(date.trim()), b = /^(\d{2}):(\d{2})$/.exec(time.trim());
+  if (!a || !b) return null;
+  const [d, m, y, h, mi] = [a[1], a[2], a[3], b[1], b[2]].map(Number) as [number, number, number, number, number];
+  const t = new Date(y, m - 1, d, h, mi);
+  return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d && h < 24 && mi < 60 ? t.getTime() : null;
+}
 
-export const range = (a: Appt) => `${hhmm(a.start)}–${hhmm(a.end)}`;
+export const eventTitle = (m: Meeting) => (m.company && !m.title.includes(m.company) ? `${m.title} - ${m.company}` : m.title);
+const utc = (ms: number) => new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g, '');
+/** Página do Google Agenda com a reunião preenchida (Android e computador). */
+export const googleUrl = (m: Meeting) => 'https://calendar.google.com/calendar/render?action=TEMPLATE'
+  + Object.entries({ text: eventTitle(m), dates: `${utc(m.start)}/${utc(m.end)}`, location: m.place ?? '', details: m.notes ?? '' }).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join('');
 
-/** Filtros da API para cada aba da tela. */
-export function queryFor(tab: 'next' | 'past' | 'cancelled', now = Date.now()): string {
-  if (tab === 'next') return `?from=${ymd(now)}&to=${ymd(now + 90 * DAY)}`;
-  if (tab === 'past') return `?from=${ymd(now - 30 * DAY)}&to=${ymd(now - DAY)}`;
-  return `?status=cancelled&from=${ymd(now - 30 * DAY)}&to=${ymd(now + 90 * DAY)}`;
+const ics = (s: string) => s.replace(/\\/g, '\\\\').replace(/([;,])/g, '\\$1').replace(/\r?\n/g, '\\n');
+/** Arquivo de calendário de uma reunião (iPhone). */
+export const icsFile = (m: Meeting) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nexo//Agenda//PT', 'BEGIN:VEVENT', `UID:${m.id}@nexo`, `DTSTAMP:${utc(m.updatedAt)}`, `DTSTART:${utc(m.start)}`, `DTEND:${utc(m.end)}`, `SUMMARY:${ics(eventTitle(m))}`,
+  ...(m.place ? [`LOCATION:${ics(m.place)}`] : []), ...(m.notes ? [`DESCRIPTION:${ics(m.notes)}`] : []), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT30M', 'DESCRIPTION:Reunião', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+
+// ------------------------------------------------------------------ calendário do celular
+/** O que já foi colocado no calendário do aparelho: reunião -> evento. */
+export type Synced = Record<string, { event: string; at: number; start: number }>;
+/** O que falta criar, mudar e apagar no aparelho. `from` = início do período que a API devolveu: antes dele, sumir da lista não é ter sido apagada. */
+export function syncPlan(list: Meeting[], done: Synced, from: number, now = Date.now()): { create: Meeting[]; update: Meeting[]; remove: string[] } {
+  const on = list.filter((m) => m.status === 'marcada'), ids = new Set(on.map((m) => m.id));
+  return {
+    create: on.filter((m) => !done[m.id] && m.end > now),
+    update: on.filter((m) => done[m.id] && done[m.id]!.at !== m.updatedAt),
+    remove: Object.keys(done).filter((id) => !ids.has(id) && done[id]!.start >= from),
+  };
 }

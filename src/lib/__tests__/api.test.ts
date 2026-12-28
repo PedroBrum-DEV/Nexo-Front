@@ -13,9 +13,9 @@ describe('chamadas à API e estado de conexão', () => {
     const net = await import('../net');
     const { remote } = await import('../api');
     vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(() => json(200, [])));
-    await expect(remote.list()).rejects.toThrow('Não consegui falar com o servidor');
+    await expect(remote.irisDocs()).rejects.toThrow('Não consegui falar com o servidor');
     expect(net.isOffline()).toBe(true);
-    await remote.list();
+    await remote.irisDocs();
     expect(net.isOffline()).toBe(false);
   });
 
@@ -23,7 +23,7 @@ describe('chamadas à API e estado de conexão', () => {
     const net = await import('../net');
     const { remote } = await import('../api');
     vi.stubGlobal('fetch', vi.fn().mockImplementation(() => json(500, { error: 'Erro interno. Tente de novo em instantes.' })));
-    await expect(remote.list()).rejects.toThrow('Erro interno');
+    await expect(remote.irisDocs()).rejects.toThrow('Erro interno');
     expect(net.isOffline()).toBe(false);
   });
 
@@ -34,7 +34,7 @@ describe('chamadas à API e estado de conexão', () => {
     await expect(remote.login({})).rejects.toThrow('incorretos');
     expect(out).not.toHaveBeenCalled();
     setSessionToken('tok');
-    await expect(remote.list()).rejects.toThrow();
+    await expect(remote.irisDocs()).rejects.toThrow();
     expect(out).toHaveBeenCalledTimes(1);
   });
 
@@ -44,7 +44,7 @@ describe('chamadas à API e estado de conexão', () => {
     setSessionToken('abc');
     const f = vi.fn().mockImplementation((_u: string, init: RequestInit) => new Promise((_r, rej) => init.signal!.addEventListener('abort', () => rej(new Error('abort')))));
     vi.stubGlobal('fetch', f);
-    const p = remote.list();
+    const p = remote.irisDocs();
     const assertion = expect(p).rejects.toThrow('demorou demais');
     await vi.advanceTimersByTimeAsync(21_000);
     await assertion;

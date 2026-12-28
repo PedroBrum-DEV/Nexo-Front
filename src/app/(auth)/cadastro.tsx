@@ -1,13 +1,15 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { Link } from 'expo-router';
 import { useAuth } from '../../lib/auth';
+import { live, remote } from '../../lib/api';
 import { useTheme } from '../../lib/ThemeContext';
 import { dateToISO, maskCNPJ, maskCPF, maskDate, passwordRules, validateSignup, type SignupForm } from '../../lib/validators';
 import { Logo } from '../../components/Logo';
+import QuickSignup from '../../components/QuickSignup';
 import AuthFrame from '../../components/AuthFrame';
+import AuthTabs from '../../components/AuthTabs';
 import { useLayout } from '../../lib/layout';
-import { Button, Divider, ErrorText, haptic, Icon, LinkButton, PasswordField, Pill, Reveal, T, Tap, TextField, type InputRef } from '../../components/ui';
+import { Button, Divider, ErrorText, haptic, Icon, LinkButton, Notice, PasswordField, Pill, Reveal, T, Tap, TextField, type InputRef } from '../../components/ui';
 import { Screen } from '../../components/Screen';
 
 type Kind = 'cpf' | 'cnpj';
@@ -23,6 +25,9 @@ export default function Cadastro() {
   useTheme(); // a página se redesenha ao trocar o tema (parte do visual é montada aqui)
   const { register } = useAuth();
   const { wide } = useLayout();
+  const [quick, setQuick] = useState(true); // começa só com e-mail; CPF ou CNPJ é opcional
+  const [closed, setClosed] = useState(false);
+  useEffect(() => { if (live) remote.signup().then((r) => setClosed(!r.open)).catch(() => {}); }, []);
   const [type, setType] = useState<Kind | null>(null);
   const [f, setF] = useState<SignupForm>(EMPTY);
   const [touched, setTouched] = useState<Partial<Record<keyof SignupForm, boolean>>>({});
@@ -51,11 +56,14 @@ export default function Cadastro() {
 
   return (
     <AuthFrame><Screen plain center width={480}>
-      <View style={{ gap: 12, marginTop: 24 }}>
-        <Reveal i={2}><T v="display" accessibilityRole="header">Criar conta</T></Reveal>
+      <AuthTabs on="cadastro" />
+      <View style={{ gap: 12, marginTop: 8 }}>
+        <Reveal i={2}><T v="display" accessibilityRole="header">Crie sua conta</T></Reveal>
       </View>
 
-      {!type || !k ? (
+      {closed && <Notice title="Cadastro fechado">Este painel não aceita novas contas no momento. Se você já tem uma, entre com ela.</Notice>}
+
+      {closed ? null : quick ? <QuickSignup onDocument={() => setQuick(false)} /> : !type || !k ? (
         <View style={{ gap: 4 }}>
           <T c="muted" style={{ marginBottom: 8 }}>Como você vai usar a conta?</T>
           <Divider />
@@ -68,6 +76,7 @@ export default function Cadastro() {
               <Divider />
             </View>
           ))}
+          <LinkButton label="Usar só o e-mail" onPress={() => setQuick(true)} />
         </View>
       ) : (
         <View style={{ gap: 16 }}>
@@ -103,10 +112,6 @@ export default function Cadastro() {
         </View>
       )}
 
-      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 6 }}>
-        <T c="muted">Já tem conta?</T>
-        <Link href="/login" accessibilityRole="link"><T v="label" c="primary">Entrar</T></Link>
-      </View>
     </Screen></AuthFrame>
   );
 }

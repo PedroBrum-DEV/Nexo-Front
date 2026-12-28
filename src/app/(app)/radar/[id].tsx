@@ -1,19 +1,17 @@
-import { createElement, useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Linking, Platform, ScrollView, View } from 'react-native';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { Linking, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { live, remote } from '../../../lib/api';
+import { ASK_COMPANY } from '../../../lib/iris';
+import { toTab } from '../../../lib/nav';
 import { useApp } from '../../../lib/store';
 import { useTheme } from '../../../lib/ThemeContext';
 import { useLayout } from '../../../lib/layout';
-import { copyText } from '../../../lib/clipboard';
 import { fmtPhone } from '../../../lib/format';
 import { color } from '../../../lib/theme';
-import { SITE_LABEL, STATUS_LABEL, alreadySent, blockers, money, priceOk, ratingText, when, type Prospect, type RadarOverview, type Service } from '../../../lib/radar';
-import { Button, Card, Divider, Empty, ErrorState, ErrorText, Icon, LinkButton, Pill, Reveal, SectionTitle, Skeleton, T, TextField } from '../../../components/ui';
+import { MATCH_LABEL, SITE_LABEL, STATUS_LABEL, alreadySent, blocker, ratingText, waLink, when, type Prospect, type RadarOverview } from '../../../lib/radar';
+import { Button, Card, Chip, Divider, Empty, ErrorState, ErrorText, Icon, LinkButton, Pill, Reveal, SectionTitle, Segmented, Skeleton, T, TextField } from '../../../components/ui';
 import { Screen } from '../../../components/Screen';
-import RadarPractice from '../../../components/RadarPractice';
-
-const SOURCE: Record<string, string> = { site: 'do site da empresa', 'google-empresa': 'enviada pela empresa ao Google', google: 'de cliente, no Google' };
 
 export default function Empresa() {
   useTheme();
@@ -27,12 +25,9 @@ export default function Empresa() {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
-  const [services, setServices] = useState<Service[]>([]);
-  const [texts, setTexts] = useState({ headline: '', subheadline: '', about: '' });
   const [notes, setNotes] = useState('');
+  const [part, setPart] = useState<'conversa' | 'empresa' | 'notas'>('conversa'); // celular: uma parte por vez
   const [wa, setWa] = useState('');
-  const [confirm, setConfirm] = useState(false);
-  const [frame, setFrame] = useState(0); // recarrega a prévia depois de salvar
   const synced = useRef<number>(0);
 
   const load = useCallback(async () => {
@@ -43,18 +38,15 @@ export default function Empresa() {
       // só reescreve os campos editáveis quando os dados mudaram no servidor (não apaga o que você está digitando)
       if (x.updatedAt !== synced.current) {
         synced.current = x.updatedAt;
-        setMsg(x.message ?? ''); setServices(x.services); setNotes(x.notes ?? '');
-        setTexts({ headline: x.headline ?? '', subheadline: x.subheadline ?? '', about: x.about ?? '' });
+        setMsg(x.message ?? ''); setNotes(x.notes ?? '');
       }
     } catch (e) { setError((e as Error).message); }
   }, [id]);
-  const preparing = p?.status === 'preparando';
   useFocusEffect(useCallback(() => {
     load();
-    const t = setInterval(load, preparing ? 2500 : 15000);
+    const t = setInterval(load, 15000);
     return () => clearInterval(t);
-  }, [load, preparing]));
-  useEffect(() => { setConfirm(false); }, [p?.status]);
+  }, [load]));
 
   const run = async (key: string, fn: () => Promise<Prospect | unknown>, ok?: string) => {
     setBusy(key); setErr('');
@@ -63,44 +55,57 @@ export default function Empresa() {
     setBusy(null);
   };
 
-  if (!live) return <Screen back onBack={() => router.navigate('/radar')} title="Empresa"><Empty title="Precisa do servidor" text="O Radar funciona com o app ligado à API." /></Screen>;
-  if (error && !p) return <Screen back onBack={() => router.navigate('/radar')} title="Empresa"><ErrorState text={error} onRetry={load} /></Screen>;
-  if (!p || !o) return <Screen back onBack={() => router.navigate('/radar')} title="Empresa" width={1100}><Card style={{ gap: 12 }}><Skeleton h={22} w="50%" /><Skeleton h={16} w="80%" /><Skeleton h={200} /></Card></Screen>;
+  if (!live) return <Screen back onBack={() => toTab('/radar')} title="Empresa"><Empty title="Precisa do servidor" text="O Radar funciona com o app ligado à API." /></Screen>;
+  if (error && !p) return <Screen back onBack={() => toTab('/radar')} title="Empresa"><ErrorState text={error} onRetry={load} /></Screen>;
+  if (!p || !o) return <Screen back onBack={() => toTab('/radar')} title="Empresa" width={1100}><Card style={{ gap: 12 }}><Skeleton h={22} w="50%" /><Skeleton h={16} w="80%" /><Skeleton h={200} /></Card></Screen>;
 
   const [site, siteTone] = SITE_LABEL[p.siteStatus];
   const [st, stTone] = STATUS_LABEL[p.status];
   const sent = alreadySent(p.status);
-  const missing = blockers({ ...p, message: msg }, o);
+  const stop = blocker(p, msg, o.limits);
   const dirtyMsg = msg.trim() !== (p.message ?? '').trim();
-  const dirtyProto = JSON.stringify(services) !== JSON.stringify(p.services) || texts.headline !== (p.headline ?? '') || texts.subheadline !== (p.subheadline ?? '') || texts.about !== (p.about ?? '');
-  const badPrice = services.find((s) => !priceOk(s.price));
   const open = (u?: string | null) => { if (u) Linking.openURL(u).catch(() => say('Não consegui abrir o link.')); };
 
-  const header = (
-    <Card style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-        <Pill tone={siteTone}>{site}{p.siteStatus === 'ultrapassado' ? ` · nota ${p.siteScore}` : ''}</Pill>
-        <Pill tone={stTone}>{st}</Pill>
-        {!p.inBairro && <Pill tone="mute">Fora do bairro buscado</Pill>}
-      </View>
-      <T c="muted">{[p.nicho, p.address].filter(Boolean).join(' · ')}</T>
-      {p.rating ? <T v="small">{ratingText(p.rating, p.reviews)} no Google</T> : null}
-      <View style={{ gap: 6 }}>
-        {p.phone ? <T v="small">Telefone: {p.phone}{p.whatsapp ? ' · tem WhatsApp' : ''}</T> : p.whatsapp ? <T v="small">WhatsApp: +{p.whatsapp} (achado no site)</T> : <T v="small" c="muted">Sem telefone cadastrado no mapa</T>}
-        {p.website ? <LinkButton label={`Site atual: ${p.website.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48)}`} onPress={() => open(p.website)} /> : null}
-        {p.instagram && p.instagram !== p.website ? <LinkButton label="Instagram" onPress={() => open(p.instagram)} /> : null}
-        {p.mapsUrl ? <LinkButton label="Ver no Google Maps" onPress={() => open(p.mapsUrl)} /> : null}
-      </View>
-      {!p.whatsapp && !sent && (
+  // o WhatsApp abre no mesmo toque (o navegador bloqueia se esperar a rede); depois o servidor conta o contato
+  const send = () => { open(waLink(p.whatsapp!, msg)); run('send', () => remote.prospectContacted(p.id, msg), 'Contato registrado. Se não enviou, toque em “Não enviei”.'); };
+  const ask = (text: string) => run('iris', async () => { await remote.irisSay(text, p.id); toTab({ pathname: '/iris', params: { empresa: p.id } }); });
+
+  const pills = (
+    <>
+      {p.fit ? <Pill tone={MATCH_LABEL[p.fit.match][1]}>{MATCH_LABEL[p.fit.match][0]}</Pill> : null}
+      <Pill tone={siteTone}>{site}{p.siteStatus === 'ultrapassado' ? ` · nota ${p.siteScore}` : ''}</Pill>
+      <Pill tone={stTone}>{st}</Pill>
+      {!p.inBairro && <Pill tone="mute">Fora do bairro buscado</Pill>}
+    </>
+  );
+  const phoneForm = !p.whatsapp && !sent ? (
         <View style={{ gap: 8 }}>
           <TextField label="WhatsApp da empresa (se você souber)" value={wa} onChangeText={setWa} placeholder="(41) 99999-0000" keyboardType="phone-pad" maxLength={20} />
           <Button label="Salvar WhatsApp" variant="secondary" small full={false} disabled={wa.replace(/\D/g, '').length < 10} loading={busy === 'wa'} onPress={() => run('wa', () => remote.prospectUpdate(p.id, { whatsapp: wa }), 'WhatsApp salvo.')} />
         </View>
-      )}
+  ) : null;
+  const header = (
+    <Card style={{ gap: 12 }}>
+      {wide ? <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>{pills}</View> : null}
+      <T c="muted">{[p.nicho, p.address].filter(Boolean).join(' · ')}</T>
+      {p.rating ? <T v="small">{ratingText(p.rating, p.reviews)} no Google</T> : null}
+      <View style={{ gap: 6 }}>
+        {p.phone ? <T v="small">Telefone: {p.phone}{p.whatsapp ? ' · tem WhatsApp' : ''}</T> : p.whatsapp ? <T v="small">WhatsApp: +{p.whatsapp} (achado no site)</T> : <T v="small" c="muted">Sem telefone cadastrado no mapa</T>}
+        {p.website ? <LinkButton label={`${p.siteStatus === 'so_redes' ? 'Perfil' : 'Site atual'}: ${p.website.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48)}`} onPress={() => open(p.website)} /> : null}
+        {p.instagram && p.instagram !== p.website ? <LinkButton label="Instagram" onPress={() => open(p.instagram)} /> : null}
+        {p.mapsUrl ? <LinkButton label="Ver no Google Maps" onPress={() => open(p.mapsUrl)} /> : null}
+      </View>
+      {wide ? phoneForm : null}
     </Card>
   );
 
-  const why = (
+  const why = p.fit ? (
+    <Card style={{ gap: 10 }}>
+      <SectionTitle>{p.fit.match === 'sim' ? 'Por que combina' : p.fit.match === 'nao' ? 'Por que não combina' : 'O que conferir'}</SectionTitle>
+      {p.fit.pedido ? <T v="small" c="muted">Você pediu: {p.fit.pedido}</T> : null}
+      {p.fit.reasons.length ? p.fit.reasons.map((x) => <View key={x} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}><Icon name={p.fit!.match === 'sim' ? 'check' : 'info'} size={16} c={p.fit!.match === 'sim' ? 'success' : 'muted'} /><T v="small" style={{ flex: 1 }}>{x}</T></View>) : <T v="small" c="muted">Veja o perfil da empresa antes de enviar.</T>}
+    </Card>
+  ) : (
     <Card style={{ gap: 10 }}>
       <SectionTitle>Por que oferecer um site</SectionTitle>
       {(allIssues ? p.siteIssues : p.siteIssues.slice(0, 3)).map((x) => <View key={x} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}><Icon name="alert-circle" size={16} c="danger" /><T v="small" style={{ flex: 1 }}>{x}</T></View>)}
@@ -108,137 +113,42 @@ export default function Empresa() {
     </Card>
   );
 
-  const prepareCard = p.status === 'novo' ? (
+  const study = (
     <Card style={{ gap: 12 }}>
-      <SectionTitle>Preparar proposta</SectionTitle>
-      <T c="muted">A IA monta um protótipo de site e a primeira mensagem. Nada é enviado sem você aprovar.</T>
-      {p.error ? <ErrorText>{p.error}</ErrorText> : null}
-      <Button label="Mandar para a IA de vendas" icon="zap" loading={busy === 'prep'} onPress={() => run('prep', () => remote.prospectPrepare(p.id), 'A IA de vendas está pesquisando a empresa.')} />
+      <SectionTitle>Estudar com a Íris</SectionTitle>
+      <T v="small" c="muted">Ela pesquisa a empresa e responde na conversa, com a fonte de cada dado.</T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{ASK_COMPANY.map((a) => <Chip key={a} label={a} onPress={() => ask(a)} />)}</View>
+      <Button label="Abrir a conversa" icon="message-circle" variant="secondary" small full={false} loading={busy === 'iris'} onPress={() => toTab({ pathname: '/iris', params: { empresa: p.id } })} />
     </Card>
-  ) : preparing ? (
-    <Card style={{ gap: 12 }}>
-      <SectionTitle>A IA de vendas está trabalhando</SectionTitle>
-      <T c="muted">Preparando… leva alguns segundos.</T>
-      <Skeleton h={14} w="70%" /><Skeleton h={14} w="55%" /><Skeleton h={180} />
-    </Card>
-  ) : null;
+  );
 
-  const proto = p.prepared && p.prototypeUrl ? (
-    <Card style={{ gap: 14 }}>
-      <SectionTitle right={<View style={{ flexDirection: 'row', gap: 8 }}><Button label="Abrir" icon="external-link" variant="secondary" small full={false} onPress={() => open(p.prototypeUrl)} /><Button label="Copiar link" icon="copy" variant="ghost" small full={false} onPress={async () => { if (await copyText(p.prototypeUrl!)) say('Link copiado.'); }} /></View>}>Protótipo</SectionTitle>
-      {Platform.OS === 'web' && wide
-        ? <View style={{ height: 560, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: color.line }}>{createElement('iframe', { key: frame, src: `${p.prototypeUrl}?v=${frame}`, title: `Prévia do site da ${p.name}`, style: { width: '100%', height: '100%', border: 0 }, sandbox: 'allow-scripts allow-popups allow-popups-to-escape-sandbox' })}</View>
-        : null}
-      {p.photos.length > 0 && (
-        <View style={{ gap: 8 }}>
-          <T v="label">Fotos reais ({p.photos.length})</T>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-            {p.photos.map((ph, i) => (
-              <View key={i} style={{ width: 120, gap: 4 }}>
-                <Image source={{ uri: ph.url }} style={{ width: 120, height: 90, borderRadius: 10, backgroundColor: color.subtle }} accessibilityLabel={`Foto ${i + 1}, ${SOURCE[ph.source]}`} />
-                <T v="caption" c="muted" numberOfLines={2}>{SOURCE[ph.source]}{ph.author && ph.source === 'google' ? ` (${ph.author})` : ''}</T>
-              </View>
-            ))}
-          </ScrollView>
-
-        </View>
-      )}
-      {!sent && (
-        <>
-          <Divider />
-          <T v="label">Textos do protótipo</T>
-          <TextField label="Título" value={texts.headline} onChangeText={(v) => setTexts({ ...texts, headline: v })} placeholder={p.name} maxLength={90} />
-          <TextField label="Subtítulo" value={texts.subheadline} onChangeText={(v) => setTexts({ ...texts, subheadline: v })} maxLength={220} multiline />
-          <TextField label="Sobre a empresa" value={texts.about} onChangeText={(v) => setTexts({ ...texts, about: v })} maxLength={900} multiline style={{ minHeight: 90 }} hint="Só fatos que a empresa realmente diz sobre si. Vazio = a seção não aparece." />
-          <T v="label">Serviços e preços</T>
-
-          {services.map((s, i) => (
-            <View key={i} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
-              <View style={{ flex: 2 }}><TextField label="Serviço" value={s.name} onChangeText={(v) => setServices((l) => l.map((x, j) => (j === i ? { ...x, name: v } : x)))} maxLength={60} /></View>
-              <View style={{ flex: 1 }}><TextField label="Preço" value={s.price ?? ''} onChangeText={(v) => setServices((l) => l.map((x, j) => (j === i ? { ...x, price: v } : x)))} placeholder="R$ 120,00" maxLength={30} error={priceOk(s.price) ? undefined : 'Use R$ 120,00'} /></View>
-              <View style={{ paddingTop: 28 }}><Button label="Remover" variant="ghost" small full={false} onPress={() => setServices((l) => l.filter((_, j) => j !== i))} /></View>
-            </View>
-          ))}
-          {services.length < 24 && <Button label="Adicionar serviço" icon="plus" variant="secondary" small full={false} onPress={() => setServices((l) => [...l, { name: '', price: '' }])} />}
-          <Button label={busy === 'proto' ? 'Salvando…' : dirtyProto ? 'Salvar protótipo' : 'Protótipo salvo'} disabled={!dirtyProto || !!badPrice || services.some((s) => !s.name.trim())} loading={busy === 'proto'}
-            onPress={() => run('proto', async () => { const r = await remote.prospectUpdate(p.id, { ...texts, services: services.map((s) => ({ name: s.name.trim(), price: s.price?.trim() || null })) }); setFrame((f) => f + 1); return r; }, 'Protótipo atualizado.')} />
-          <Button label="Pesquisar de novo" icon="refresh-cw" variant="ghost" small full={false} loading={busy === 'prep'} onPress={() => run('prep', () => remote.prospectPrepare(p.id), 'Pesquisando de novo.')} />
-        </>
-      )}
-    </Card>
-  ) : null;
-
-  const message = p.prepared && !sent && p.status !== 'descartado' ? (
+  const message = !sent && p.status !== 'descartado' && p.status !== 'nao_contatar' ? (
     <Card style={{ gap: 12 }}>
       <SectionTitle>Primeira mensagem</SectionTitle>
-
-      <TextField label="Mensagem para o WhatsApp" value={msg} onChangeText={setMsg} multiline style={{ minHeight: 200 }} maxLength={1500} hint={`${msg.length} de 1500 caracteres${p.prototypeUrl && !msg.includes(p.prototypeUrl) ? ' · atenção: o link do protótipo não está na mensagem' : ''}${!/sair/i.test(msg) ? ' · recomendado: manter a opção de responder SAIR' : ''}`} />
-      {dirtyMsg && <Button label="Salvar rascunho" variant="secondary" small full={false} loading={busy === 'msg'} onPress={() => run('msg', () => remote.prospectUpdate(p.id, { message: msg }), 'Rascunho salvo.')} />}
-      {missing.length > 0 && (
-        <View style={{ gap: 6, padding: 12, borderRadius: 12, backgroundColor: color.goldSoft }}>
-          <T v="label" c="goldDeep">Antes de enviar</T>
-          {missing.map((m) => <T key={m} v="small" c="goldDeep">• {m}</T>)}
-          {(!o.agent || !o.agent.connected || !o.agent.active) && <LinkButton label={o.agent ? `Abrir o agente ${o.agent.name}` : 'Criar o agente de vendas'} c="goldDeep" onPress={() => (o.agent ? router.push({ pathname: '/agente/[id]', params: { id: o.agent.id, tab: 'config' } }) : router.push('/agente/novo'))} />}
-        </View>
-      )}
+      <TextField label="Mensagem para o WhatsApp" value={msg} onChangeText={setMsg} multiline style={{ minHeight: 170 }} maxLength={1500} placeholder="Escreva aqui ou peça uma abordagem à Íris." hint={msg.trim() && !/sair|n[ãa]o (quiser )?receber/i.test(msg) ? 'Ofereça uma saída, como “se preferir não receber mensagens, é só me avisar”.' : undefined} />
+      {dirtyMsg && <Button label="Salvar rascunho" variant="ghost" small full={false} loading={busy === 'msg'} onPress={() => run('msg', () => remote.prospectUpdate(p.id, { message: msg }), 'Rascunho salvo.')} />}
       <ErrorText>{err}</ErrorText>
-      {confirm ? (
-        <View style={{ gap: 8, padding: 14, borderRadius: 12, backgroundColor: color.soft }}>
-          <T v="label">Enviar agora para {p.name}?</T>
-          <T v="small">Vai para {fmtPhone(p.whatsapp)} pelo WhatsApp do agente {o.agent?.name}. Depois de enviada, a mensagem não pode ser apagada.</T>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}><Button label="Cancelar" variant="secondary" onPress={() => setConfirm(false)} /></View>
-            <View style={{ flex: 2 }}><Button label={busy === 'send' ? 'Enviando…' : 'Enviar agora'} icon="send" loading={busy === 'send'} onPress={() => run('send', () => remote.prospectSend(p.id, msg), 'Mensagem enviada pelo WhatsApp.')} /></View>
-          </View>
-        </View>
-      ) : <Button label="Aprovar e enviar pelo WhatsApp" icon="send" disabled={missing.length > 0} onPress={() => { setErr(''); setConfirm(true); }} />}
+      {wide ? null : phoneForm}
+      <Button label="Abrir no WhatsApp" icon="send" disabled={!!stop} loading={busy === 'send'} onPress={send} hint="Abre o seu WhatsApp com a mensagem pronta" />
+      <T v="small" c={stop && msg.trim() ? 'goldDeep' : 'muted'}>{stop || `Vai do seu WhatsApp para ${fmtPhone(p.whatsapp)}. Você toca em enviar.`}</T>
     </Card>
   ) : null;
 
-  const conv = sent && p.conversation ? (
-    <Card style={{ gap: 12 }}>
-      <SectionTitle>Conversa</SectionTitle>
-      {p.conversation.msgs.map((m, i) => (
-        <View key={i} style={{ alignItems: m.w === 'c' ? 'flex-start' : 'flex-end', gap: 4 }}>
-          <T v="caption" c="muted">{m.w === 'c' ? p.name : m.w === 'h' ? 'Você' : 'IA de vendas'} · {when(m.at)}</T>
-          <View style={{ maxWidth: '88%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 16, backgroundColor: m.w === 'c' ? color.subtle : m.w === 'h' ? color.goldSoft : color.soft }}><T selectable>{m.text}</T></View>
-        </View>
-      ))}
-      {p.agentId && p.convId && <Button label={p.conversation.handoff ? 'Responder a empresa' : 'Abrir a conversa (assumir ou responder)'} icon="message-circle" onPress={() => router.push({ pathname: '/agente/[id]/conversa/[cid]', params: { id: p.agentId!, cid: p.convId! } })} />}
-    </Card>
-  ) : null;
-
-  const outcome = sent && p.status !== 'nao_contatar' ? (
+  const outcome = sent ? (
     <Card style={{ gap: 12 }}>
       <SectionTitle>Andamento</SectionTitle>
-      {p.deal ? (
-        <View style={{ gap: 4, padding: 12, borderRadius: 12, backgroundColor: p.deal.acceptedAt ? color.soft : color.goldSoft }}>
-          <T v="label">{p.deal.acceptedAt ? 'A empresa aceitou' : 'Oferta feita pela IA'}</T>
-          <T v="small">{p.deal.text}</T>
-          {p.deal.acceptedAt && (p.deal.buyer || p.deal.email) ? <T v="small" c="muted">{[p.deal.buyer && `Responsável: ${p.deal.buyer}`, p.deal.email && `E-mail: ${p.deal.email}`].filter(Boolean).join(' · ')}</T> : null}
-          {p.deal.paidAt ? <T v="label" c="success">Pago em {when(p.deal.paidAt)}</T>
-            : p.deal.payAt ? (
-              <View style={{ gap: 6 }}>
-                <T v="small">Cobrança enviada: {p.deal.payMethod === 'boleto' ? 'boleto' : 'Pix'} de {money(p.deal.payCents ?? p.deal.cents)} em {when(p.deal.payAt)}.</T>
-                {p.deal.receiptAt
-                  ? <T v="label" c="goldDeep">Comprovante recebido ({p.deal.receiptKind ?? 'arquivo'}) em {when(p.deal.receiptAt)}. Veja no seu WhatsApp, confira na sua conta e confirme.</T>
-                  : <T v="small" c="muted">Aguardando o comprovante: a IA pediu para a empresa mandar na conversa.</T>}
-                {p.deal.payLink ? <LinkButton label={p.deal.payMethod === 'boleto' ? 'Abrir o boleto' : 'Abrir a página do Pix'} onPress={() => open(p.deal!.payLink)} /> : null}
-                <Button label="Confirmar pagamento" icon="check" variant={p.deal.receiptAt ? 'primary' : 'secondary'} small full={false} loading={busy === 'paid'} onPress={() => run('paid', () => remote.prospectUpdate(p.id, { paid: true }), 'Pagamento confirmado. A empresa recebe o aviso no WhatsApp.')} />
-              </View>
-            ) : p.deal.acceptedAt ? <T v="small" c="muted">A cobrança ainda não foi gerada: a IA pergunta a forma de pagamento (ou a conversa vem para você).</T> : null}
-        </View>
-      ) : null}
+      {p.sentAt ? <T v="small" c="muted">Primeiro contato em {when(p.sentAt)}. A resposta chega no seu WhatsApp; marque aqui o que aconteceu.</T> : null}
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        {(['negociando', 'fechou', 'perdido'] as const).map((s) => <Button key={s} label={STATUS_LABEL[s][0]} variant={p.status === s ? 'primary' : 'secondary'} small full={false} loading={busy === s} onPress={() => run(s, () => remote.prospectUpdate(p.id, { status: s }), 'Situação atualizada.')} />)}
+        {(['respondeu', 'negociando', 'fechou', 'perdido'] as const).map((s) => <Button key={s} label={STATUS_LABEL[s][0]} variant={p.status === s ? 'primary' : 'secondary'} small full={false} loading={busy === s} onPress={() => run(s, () => remote.prospectUpdate(p.id, { status: s }), 'Situação atualizada.')} />)}
       </View>
-      <Button label="Não contatar mais esta empresa" variant="ghost" small full={false} loading={busy === 'opt'} onPress={() => run('opt', () => remote.prospectOptOut(p.id), 'Este número não será contatado de novo.')} />
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        <Button label="Marcar reunião" icon="calendar" variant="secondary" small full={false} onPress={() => toTab({ pathname: '/agenda', params: { empresa: p.id, nome: p.name } })} />
+        {p.whatsapp ? <Button label="Abrir a conversa" icon="message-circle" variant="ghost" small full={false} onPress={() => open(`https://wa.me/${p.whatsapp}`)} /> : null}
+        {p.status === 'enviado' && !p.agentId ? <Button label="Não enviei" variant="ghost" small full={false} loading={busy === 'undo'} onPress={() => run('undo', () => remote.prospectNotContacted(p.id), 'Contato desfeito.')} /> : null}
+      </View>
+      <ErrorText>{err}</ErrorText>
+      <Button label="Não contatar mais esta empresa" variant="ghost" small full={false} loading={busy === 'opt'} onPress={() => run('opt', () => remote.prospectOptOut(p.id), 'Empresa marcada para não ser contatada.')} />
     </Card>
-  ) : null;
-
-  const practice = p.status !== 'nao_contatar' && p.status !== 'descartado' ? (
-    o.config.prices.length ? <RadarPractice id={p.id} name={p.name} ai={o.provider.ai} />
-      : <Card style={{ gap: 8 }}><SectionTitle>Treinar a negociação</SectionTitle><T v="small" c="muted">Crie o agente de vendas para cadastrar preços.</T></Card>
   ) : null;
 
   const notesCard = (
@@ -248,20 +158,23 @@ export default function Empresa() {
       {notes !== (p.notes ?? '') && <Button label="Salvar anotações" variant="secondary" small full={false} loading={busy === 'notes'} onPress={() => run('notes', () => remote.prospectUpdate(p.id, { notes }), 'Anotações salvas.')} />}
       {(p.status === 'novo' || p.status === 'pronto') && <><Divider /><Button label="Descartar esta empresa" variant="ghost" small full={false} loading={busy === 'disc'} onPress={() => run('disc', () => remote.prospectUpdate(p.id, { status: 'descartado' }), 'Empresa descartada.')} /></>}
       {p.status === 'descartado' && <Button label="Trazer de volta" variant="secondary" small full={false} loading={busy === 'back'} onPress={() => run('back', () => remote.prospectUpdate(p.id, { status: 'novo' }), 'Empresa de volta à lista.')} />}
-      {p.sentAt ? <T v="caption" c="muted">Primeira mensagem enviada em {when(p.sentAt)}{p.repliedAt ? ` · respondeu em ${when(p.repliedAt)}` : ''}</T> : null}
     </Card>
   );
 
   return (
-    <Screen back onBack={() => router.navigate('/radar')} title={p.name} width={1100}>
+    <Screen back onBack={() => toTab('/radar')} title={p.name} width={1100}>
       <ErrorText>{!message ? err : ''}</ErrorText>
       {wide ? (
         <View style={{ flexDirection: 'row', gap: 24, alignItems: 'flex-start' }}>
-          <View style={{ flex: 3, gap: 24, minWidth: 0 }}>{prepareCard}{proto}{conv}{practice}</View>
-          <View style={{ flex: 2, gap: 24, minWidth: 320 }}><Reveal i={0}>{header}</Reveal>{why}{message}{outcome}{notesCard}</View>
+          <View style={{ flex: 3, gap: 24, minWidth: 0 }}>{study}{message}{outcome}</View>
+          <View style={{ flex: 2, gap: 24, minWidth: 320 }}><Reveal i={0}>{header}</Reveal>{why}{notesCard}</View>
         </View>
       ) : (
-        <View style={{ gap: 16 }}>{header}{why}{prepareCard}{message}{proto}{conv}{outcome}{practice}{notesCard}</View>
+        <View style={{ gap: 14 }}>
+          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>{pills}</View>
+          <Segmented value={part} onChange={setPart} options={[['conversa', sent ? 'Andamento' : 'Mensagem'], ['empresa', 'Empresa'], ['notas', 'Anotações']]} />
+          {part === 'conversa' ? <>{outcome}{message}{study}{!message && !outcome ? notesCard : null}</> : part === 'empresa' ? <>{why}{header}</> : notesCard}
+        </View>
       )}
     </Screen>
   );

@@ -1,5 +1,5 @@
 // Tokens do painel "cofre noturno": fundo azul-noite (a marca, não preto), superfícies em camadas, azul para ação,
-// dourado só para dinheiro e destaque, verde só para "pago". Números de dinheiro e títulos em Instrument Serif.
+// dourado só para dinheiro e destaque, verde só para "pago". Títulos e números na mesma família, com mais peso e letras mais próximas.
 // Claro e escuro: `color` é um objeto vivo; applyScheme() troca os valores e as telas se redesenham (ver ThemeContext).
 import { Dimensions } from 'react-native';
 export const brand = { name: 'Nexo' };
@@ -92,10 +92,9 @@ export const radius = { sm: 8, md: 12, lg: 18, xl: 24, pill: 999 } as const;
 export const TOUCH = COMPACT ? 44 : 48; // alvo mínimo (44 pt iOS, 48 dp Android)
 export const TABBAR = 56;
 
-// Fontes: Instrument Sans (interface) e Instrument Serif (dinheiro e títulos). Carregadas no _layout raiz.
+// Fonte: Instrument Sans em tudo. Carregadas no _layout raiz.
 export const font = {
   regular: 'InstrumentSans_400Regular', medium: 'InstrumentSans_500Medium', semibold: 'InstrumentSans_600SemiBold', bold: 'InstrumentSans_700Bold',
-  serif: 'InstrumentSerif_400Regular', serifItalic: 'InstrumentSerif_400Regular_Italic',
 } as const;
 
 // Escala fixa, razão ~1,25; a fonte define o peso (sem fontWeight, que no celular trocaria a família).
@@ -105,17 +104,17 @@ export const type = COMPACT ? {
   body: { fontSize: 15, lineHeight: 22, fontFamily: font.regular },
   label: { fontSize: 13.5, lineHeight: 18, fontFamily: font.semibold },
   title: { fontSize: 16.5, lineHeight: 22, fontFamily: font.semibold, letterSpacing: -0.2 },
-  display: { fontSize: 28, lineHeight: 32, fontFamily: font.serif, letterSpacing: -0.4 },
-  money: { fontSize: 22, lineHeight: 26, fontFamily: font.serif, letterSpacing: -0.3 },
-  hero: { fontSize: 40, lineHeight: 44, fontFamily: font.serif, letterSpacing: -1 },
+  display: { fontSize: 25, lineHeight: 30, fontFamily: font.semibold, letterSpacing: -0.8 },
+  money: { fontSize: 20, lineHeight: 25, fontFamily: font.semibold, letterSpacing: -0.6 },
+  hero: { fontSize: 36, lineHeight: 42, fontFamily: font.semibold, letterSpacing: -1.1 },
 } as const : {
   caption: { fontSize: 12, lineHeight: 16, fontFamily: font.medium, letterSpacing: 0.1 },
   small: { fontSize: 14, lineHeight: 20, fontFamily: font.regular },
   body: { fontSize: 16, lineHeight: 24, fontFamily: font.regular },
   label: { fontSize: 14, lineHeight: 20, fontFamily: font.semibold },
   title: { fontSize: 19, lineHeight: 26, fontFamily: font.semibold, letterSpacing: -0.2 },
-  display: { fontSize: 38, lineHeight: 42, fontFamily: font.serif, letterSpacing: -0.6 },
-  money: { fontSize: 30, lineHeight: 34, fontFamily: font.serif, letterSpacing: -0.4 },
-  hero: { fontSize: 64, lineHeight: 66, fontFamily: font.serif, letterSpacing: -1.6 },
+  display: { fontSize: 34, lineHeight: 40, fontFamily: font.semibold, letterSpacing: -1.0 },
+  money: { fontSize: 27, lineHeight: 32, fontFamily: font.semibold, letterSpacing: -0.8 },
+  hero: { fontSize: 58, lineHeight: 63, fontFamily: font.semibold, letterSpacing: -1.7 },
 } as const;
 export type TypeName = keyof typeof type;

@@ -9,9 +9,9 @@ const BRAND_GOLD = '#E0B040';
 import { T } from './ui';
 
 // Símbolo: balão de conversa + onda + ponto dourado. Com `animate`, o balão entra, a onda é desenhada e o ponto aparece.
-const BUBBLE = 'M17 4h14c7.2 0 13 5.8 13 13v8c0 7.2-5.8 13-13 13H22.5L11 44.5l2.2-8.6C8 34.5 4 30.2 4 25v-8C4 9.8 9.8 4 17 4z';
-const WAVE = 'M12.5 22.5c3-6 6.3-6 9.5 0s6.5 6 9.5 0';
-const WAVE_LEN = 27.4;
+export const BUBBLE = 'M17 4h14c7.2 0 13 5.8 13 13v8c0 7.2-5.8 13-13 13H22.5L11 44.5l2.2-8.6C8 34.5 4 30.2 4 25v-8C4 9.8 9.8 4 17 4z';
+export const WAVE = 'M12.5 22.5c3-6 6.3-6 9.5 0s6.5 6 9.5 0';
+export const WAVE_LEN = 27.4;
 const AnimPath = Animated.createAnimatedComponent(Path);
 const AnimCircle = Animated.createAnimatedComponent(Circle);
 const OUT = Easing.bezier(0.23, 1, 0.32, 1);

@@ -31,9 +31,9 @@ const examples = (): Row[] => {
 export default function Sessoes() {
   useTheme();
   const { listSessions, revokeSession, revokeOthers, revokeAll } = useAuth();
-  const { sample, say } = useApp();
+  const { say } = useApp();
   const [list, setList] = useState<Row[] | null>(null);
-  const [fake, setFake] = useState<Row[]>(() => (sample && !live ? examples() : []));
+  const [fake, setFake] = useState<Row[]>(() => (live ? [] : examples()));
   const [confirm, setConfirm] = useState<'others' | 'all' | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -49,7 +49,7 @@ export default function Sessoes() {
   const endOthers = () => run(async () => { await revokeOthers(); setFake([]); }, 'Os outros aparelhos foram desconectados.');
 
   return (
-    <Screen back onBack={leave} title="Sessões ativas" width={760}>
+    <Screen back onBack={() => leave()} title="Sessões ativas" width={760}>
       <T c="muted" style={{ marginTop: -4 }}>Os aparelhos em que sua conta está aberta. Se perder um aparelho ou não reconhecer algum, encerre a sessão dele e troque a senha.</T>
       <ErrorText>{err}</ErrorText>
 

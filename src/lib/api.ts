@@ -3,7 +3,10 @@ export const BASE: string = process.env.EXPO_PUBLIC_API_URL || '';
 export const live = Boolean(BASE);
 
 import { setOffline } from './net';
-import type { PracticeReply, Prospect, RadarOverview, Sales } from './radar';
+import type { PlanInfo } from './plans';
+import type { Prospect, RadarOverview } from './radar';
+import type { IrisChat, IrisDoc, IrisDocFull } from './iris';
+import type { Meeting } from './agenda';
 
 let sessionToken = '';
 let onUnauthorized: () => void = () => {};
@@ -34,12 +37,12 @@ async function call<T = any>(method: string, path: string, body?: unknown): Prom
   return data as T;
 }
 
-/** Baixa um arquivo da API com o token (CSV dos relatórios). */
-export async function download(path: string): Promise<string> {
+/** Baixa um arquivo da API com o token (documento em Word). */
+export async function download(path: string): Promise<ArrayBuffer> {
   const res = await fetch(BASE + path, { headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {} });
   if (res.status === 401 && sessionToken) onUnauthorized();
   if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error((d as { error?: string }).error || `Erro ${res.status}`); }
-  return res.text();
+  return res.arrayBuffer();
 }
 
 /** Confere se o servidor responde (usado pelo botão "Tentar de novo" do aviso de sem conexão). */
@@ -70,54 +73,26 @@ export const remote = {
   setAvatar: (b: unknown) => call<{ avatar: unknown }>('PUT', '/api/auth/avatar', b),
   clearAvatar: () => call('DELETE', '/api/auth/avatar'),
   plan: () => call<any>('GET', '/api/plan'),
-  stats: (query = '') => call<any>('GET', `/api/stats/weekly${query}`),
-  allConversations: (query = '') => call<any[]>('GET', `/api/conversations${query}`),
-  testHistory: (agentId: string, conv: string) => call<{ msgs: any[]; handoff: boolean }>('GET', `/api/agents/${agentId}/test/${conv}`),
-  testReset: (agentId: string, conv: string) => call('DELETE', `/api/agents/${agentId}/test/${conv}`),
-  requests: () => call<any[]>('GET', '/api/requests'),
-  patchRequest: (id: string, status: 'open' | 'done') => call('PATCH', `/api/requests/${id}`, { status }),
-  conversations: (agentId: string, query = '') => call<any[]>('GET', `/api/agents/${agentId}/conversations${query}`),
-  conversation: (id: string) => call<any>('GET', `/api/conversations/${id}`),
-  handoff: (id: string, on: boolean) => call('POST', `/api/conversations/${id}/handoff`, { on }),
-  reply: (id: string, text: string) => call('POST', `/api/conversations/${id}/reply`, { text }),
-  notifications: () => call<{ unread: number; items: any[] }>('GET', '/api/notifications'),
-  readNotifications: (ids?: string[]) => call('POST', '/api/notifications/read', ids ? { ids } : {}),
-  appointments: (query = '') => call<{ items: any[]; total: number; withoutLink: number }>('GET', `/api/appointments${query}`),
-  registerPush: (token: string) => call('POST', '/api/me/push-token', { token }),
-  usage: () => call<any>('GET', '/api/usage'),
+  plans: () => call<PlanInfo[]>('GET', '/api/plans'),
+  signup: () => call<{ open: boolean }>('GET', '/api/signup'),
   radar: () => call<RadarOverview>('GET', '/api/radar'),
-  radarConfig: (b: unknown) => call<RadarOverview>('PUT', '/api/radar/config', b),
   radarSearch: (b: unknown) => call('POST', '/api/radar/search', b),
   prospect: (id: string) => call<Prospect>('GET', `/api/radar/prospects/${id}`),
   prospectUpdate: (id: string, b: unknown) => call<Prospect>('PUT', `/api/radar/prospects/${id}`, b),
-  prospectPrepare: (id: string) => call<Prospect>('POST', `/api/radar/prospects/${id}/prepare`),
-  prospectSend: (id: string, message?: string) => call<Prospect>('POST', `/api/radar/prospects/${id}/send`, message ? { message } : {}),
   prospectOptOut: (id: string) => call<Prospect>('POST', `/api/radar/prospects/${id}/optout`),
-  prospectRemove: (id: string) => call('DELETE', `/api/radar/prospects/${id}`),
-  sales: (month?: string) => call<Sales>('GET', `/api/radar/sales${month ? `?month=${month}` : ''}`),
-  prospectPractice: (id: string, b: { text?: string; reset?: boolean; receipt?: boolean }) => call<PracticeReply>('POST', `/api/radar/prospects/${id}/practice`, b),
-  list: () => call('GET', '/api/agents'),
-  create: (b: unknown) => call('POST', '/api/agents', b),
-  update: (id: string, b: unknown) => call('PUT', `/api/agents/${id}`, b),
-  remove: (id: string) => call('DELETE', `/api/agents/${id}`),
-  connect: (id: string) => call('POST', `/api/agents/${id}/connect`),
-  connection: (id: string) => call('GET', `/api/agents/${id}/connection`),
-  disconnect: (id: string) => call('POST', `/api/agents/${id}/disconnect`),
-  setStatus: (id: string, status: string) => call('POST', `/api/agents/${id}/status`, { status }),
-  chat: (tenantId: string, conversationId: string, message: string) => call('POST', '/api/chat', { tenantId, conversationId, message }),
+  // "Abri o WhatsApp": conta como primeiro contato do dia; DELETE desfaz se a mensagem não foi enviada
+  prospectContacted: (id: string, message: string) => call<Prospect>('POST', `/api/radar/prospects/${id}/contacted`, { message }),
+  prospectNotContacted: (id: string) => call<Prospect>('DELETE', `/api/radar/prospects/${id}/contacted`),
+  iris: (company?: string | null) => call<IrisChat>('GET', `/api/iris/chat${company ? `?empresa=${encodeURIComponent(company)}` : ''}`),
+  irisSay: (message: string, companyId?: string | null, docs: string[] = []) => call<IrisChat>('POST', '/api/iris/chat', { message, ...(companyId ? { companyId } : {}), docs }),
+  irisClear: (company?: string | null) => call('DELETE', `/api/iris/chat${company ? `?empresa=${encodeURIComponent(company)}` : ''}`),
+  irisDocs: () => call<IrisDoc[]>('GET', '/api/iris/docs'),
+  irisDoc: (id: string) => call<IrisDocFull>('GET', `/api/iris/docs/${id}`),
+  irisUpload: (b: { name: string; base64: string; companyId?: string }) => call<IrisDoc>('POST', '/api/iris/docs', b),
+  irisDocRemove: (id: string) => call('DELETE', `/api/iris/docs/${id}`),
+  meetings: (from: string) => call<Meeting[]>('GET', `/api/meetings?from=${from}`),
+  meetingCreate: (b: unknown) => call<Meeting>('POST', '/api/meetings', b),
+  meetingUpdate: (id: string, b: unknown) => call<Meeting>('PUT', `/api/meetings/${id}`, b),
+  meetingRemove: (id: string) => call('DELETE', `/api/meetings/${id}`),
+  icsLink: () => call<{ url: string }>('GET', '/api/calendar/ics-link'),
 };
-
-// QR ilustrativo da demonstração (NÃO é lido pelo WhatsApp): módulos pseudoaleatórios com os três marcadores.
-export const DEMO_QR_N = 29;
-export function demoQr(seed: string): boolean[][] {
-  const N = DEMO_QR_N;
-  let x = [...String(seed)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) || 1;
-  const rnd = () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296);
-  const corners: [number, number][] = [[0, 0], [0, N - 7], [N - 7, 0]];
-  return Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => {
-    const f = corners.find(([a, b]) => r >= a && r < a + 7 && c >= b && c < b + 7);
-    if (!f) return rnd() > 0.5;
-    const dr = r - f[0], dc = c - f[1];
-    return dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr > 1 && dr < 5 && dc > 1 && dc < 5);
-  }));
-}

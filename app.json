@@ -19,7 +19,8 @@
         "foregroundImage": "./assets/adaptive-icon.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "br.com.nexo.painel"
+      "package": "br.com.nexo.painel",
+      "permissions": ["android.permission.READ_CALENDAR", "android.permission.WRITE_CALENDAR"]
     },
     "web": {
       "bundler": "metro",
@@ -44,7 +45,14 @@
           "photosPermission": "Para você escolher a foto do seu perfil."
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Para colocar no seu calendário as reuniões que você marca no Nexo."
+        }
+      ],
+      "expo-document-picker"
     ],
     "scheme": "nexo",
     "newArchEnabled": true

@@ -9,26 +9,24 @@ import { useTheme } from '../../lib/ThemeContext';
 import { Screen } from '../../components/Screen';
 import { Button, Card, Divider, ErrorText, haptic, Icon, Notice, PasswordField, Reveal, SectionTitle, T, TextField } from '../../components/ui';
 
-const ITEMS: [string, string][] = [
-  ['user', 'Seus dados de conta: nome, CPF ou CNPJ, e-mail e data de nascimento'],
-  ['cpu', 'Seus agentes, as instruções de cada um e o histórico de versões'],
-  ['message-circle', 'As conversas dos agentes com os seus clientes no WhatsApp (nome, telefone e mensagens)'],
-  ['calendar', 'Os horários e reuniões marcados, os leads e os documentos gerados nas conversas'],
-  ['list', 'Os registros que esperam decisão, os que você resolveu e os avisos'],
-  ['target', 'No Radar: as empresas encontradas, a pesquisa de cada uma, os protótipos e quem pediu para não ser contatado'],
+const ITEMS: [React.ComponentProps<typeof Icon>['name'], string][] = [
+  ['user', 'Seus dados de conta: nome, e-mail, data de nascimento e, se você informou, CPF ou CNPJ'],
+  ['target', 'No Radar: as buscas, as empresas encontradas, as mensagens escritas, suas anotações e quem pediu para não ser contatado'],
+  ['message-circle', 'Suas conversas com a Íris. Para responder, o texto e os documentos que ela lê passam pelo serviço de IA contratado pelo Nexo'],
+  ['file-text', 'Os documentos que você enviou e os que a Íris criou'],
+  ['calendar', 'Suas reuniões. No app do celular, elas também são copiadas para o calendário do aparelho, se você permitir'],
   ['image', 'A foto de perfil ou o avatar e as preferências (como o tema)'],
 ];
 
 export default function Privacidade() {
   const { mode } = useTheme(); // também faz a página se redesenhar ao trocar o tema
   const { user, avatar, listSessions, deleteAccount } = useAuth();
-  const { ws, sample, resetWorkspace, say } = useApp();
-  const [busy, setBusy] = useState<'export' | 'delete' | 'sample' | null>(null);
+  const { say } = useApp();
+  const [busy, setBusy] = useState<'export' | 'delete' | null>(null);
   const [err, setErr] = useState('');
   const [armed, setArmed] = useState(false); // formulário de exclusão aberto
   const [pw, setPw] = useState('');
   const [word, setWord] = useState('');
-  const [confirmSample, setConfirmSample] = useState(false);
 
   const download = async () => {
     setBusy('export'); setErr('');
@@ -39,10 +37,6 @@ export default function Privacidade() {
         conta: user,
         fotoOuAvatar: avatar,
         aparencia: mode,
-        agentes: ws.agents,
-        historicoDeInstrucoes: ws.history,
-        registros: ws.requests,
-        primeirosPassos: { agentesTestados: ws.tested, dispensado: ws.onboardingDismissed },
         sessoes: await listSessions().catch(() => []),
         ...(live ? { servidor: await remote.exportData() } : {}),
       };
@@ -59,14 +53,14 @@ export default function Privacidade() {
   };
 
   return (
-    <Screen back onBack={leave} title="Privacidade e dados" width={760}>
+    <Screen back onBack={() => leave()} title="Privacidade e dados" width={760}>
       <T c="muted" style={{ marginTop: -4 }}>Você decide o que fica guardado. Aqui dá para levar uma cópia dos seus dados ou apagar tudo.</T>
       <ErrorText>{err}</ErrorText>
 
       <Reveal i={0}>
         <Card style={{ gap: 14 }}>
           <SectionTitle>O que guardamos</SectionTitle>
-          {ITEMS.map(([ic, text]) => <View key={ic} style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}><Icon name={ic as 'user'} size={18} c="muted" /><T style={{ flex: 1 }}>{text}</T></View>)}
+          {ITEMS.map(([ic, text]) => <View key={ic} style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}><Icon name={ic} size={18} c="muted" /><T style={{ flex: 1 }}>{text}</T></View>)}
           <T v="small" c="muted">{live ? 'Parte destes dados fica nos nossos servidores e parte neste aparelho.' : 'Modo demonstração: tudo isso fica só neste aparelho, nada vai para a internet.'}</T>
         </Card>
       </Reveal>
@@ -79,22 +73,10 @@ export default function Privacidade() {
         </Card>
       </Reveal>
 
-      {sample && !live && (
-        <Reveal i={2}>
-          <Card style={{ gap: 12 }}>
-            <SectionTitle>Dados de exemplo</SectionTitle>
-            <T c="muted">Remove os dados de exemplo e também qualquer agente criado neste aparelho, e volta ao começo.</T>
-            {confirmSample
-              ? <View style={{ gap: 8 }}><Button label="Sim, apagar" variant="danger" loading={busy === 'sample'} onPress={() => { resetWorkspace(); setConfirmSample(false); say('Dados apagados.'); }} /><Button label="Cancelar" variant="ghost" onPress={() => setConfirmSample(false)} /></View>
-              : <Button label="Apagar dados de exemplo" variant="secondary" full={false} onPress={() => setConfirmSample(true)} />}
-          </Card>
-        </Reveal>
-      )}
-
       <Reveal i={3}>
         <Card style={{ gap: 14 }}>
           <SectionTitle>Excluir minha conta</SectionTitle>
-          <T c="muted">Apaga a conta e tudo o que ela guarda: agentes, instruções, histórico, conversas, agenda, registros, avisos, Radar e a foto. Não dá para desfazer.</T>
+          <T c="muted">Apaga a conta e tudo o que ela guarda: empresas do Radar, conversas com a Íris, documentos, reuniões e a foto. Não dá para desfazer.</T>
           {!armed ? <Button label="Excluir minha conta…" variant="secondary" full={false} onPress={() => { haptic.select(); setArmed(true); }} /> : (
             <View style={{ gap: 16 }}>
               <Divider />

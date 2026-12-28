@@ -47,6 +47,15 @@ export const maskAuto = (v: unknown) => { const c = clean(v); return /^\d{0,11}$
 export const docType = (v: unknown): 'cpf' | 'cnpj' | null => { const c = clean(v); return /^\d{11}$/.test(c) ? 'cpf' : c.length === 14 ? 'cnpj' : null; };
 export const isDoc = (v: unknown) => (docType(v) === 'cpf' ? isCPF(v) : docType(v) === 'cnpj' ? isCNPJ(v) : false);
 
+// Campo único do login: aceita CPF, CNPJ ou e-mail. Só põe a máscara quando o documento está completo e válido,
+// para não enfiar pontos no meio de um e-mail que começa com números.
+export const maskLogin = (v: string) => {
+  const s = v.trimStart();
+  if (s.includes('@')) { const [a = '', ...r] = s.split('@'); return [isDoc(a) ? clean(a) : a, ...r].join('@'); }
+  return isDoc(s) ? maskAuto(s) : s;
+};
+export const isLogin = (v: string) => (v.includes('@') ? isEmail(v) : isDoc(v));
+
 // Idade completa na data de hoje a partir de "AAAA-MM-DD" (null se a data não existe).
 export function ageFrom(iso: string) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
@@ -69,6 +78,17 @@ export const passwordOk = (p: string) => Object.values(passwordRules(p)).every(B
 
 // Valida o formulário de cadastro. Devolve { campo: 'mensagem' } (vazio = tudo certo).
 export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
+// Cadastro rápido, só com e-mail.
+export type QuickForm = { name: string; email: string; password: string; adult: boolean };
+export function validateQuick(f: QuickForm) {
+  const e: Partial<Record<keyof QuickForm, string>> = {};
+  if (f.name.trim().length < 2) e.name = 'Informe o seu nome.';
+  if (!f.email.trim()) e.email = 'Informe o e-mail.';
+  else if (!isEmail(f.email)) e.email = 'E-mail inválido. Confira se digitou tudo.';
+  if (!passwordOk(f.password)) e.password = 'Use pelo menos 8 caracteres, com letras e números.';
+  if (!f.adult) e.adult = `É preciso ter ${MIN_AGE} anos ou mais para criar uma conta.`;
+  return e;
+}
 export type SignupForm = { document: string; name: string; email: string; company: string; birth: string; password: string; confirm: string };
 export function validateSignup(type: 'cpf' | 'cnpj', f: SignupForm) {
   const e: Partial<Record<keyof SignupForm, string>> = {};

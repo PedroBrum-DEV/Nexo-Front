@@ -3,10 +3,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from '
 import { useEffect } from 'react';
 import { router, usePathname } from 'expo-router';
 import { useAuth } from '../lib/auth';
-import { live } from '../lib/api';
-import { useApp } from '../lib/store';
-import { useNotifs } from '../lib/notifs';
-import { color, radius, themed } from '../lib/theme';
+import { color, themed } from '../lib/theme';
 import { Logo } from './Logo';
 import { Icon, T, Tap } from './ui';
 import UserAvatar from './UserAvatar';
@@ -15,47 +12,31 @@ import { MOD_KEY, usePalette } from './CommandPalette';
 import { useTheme } from '../lib/ThemeContext';
 
 type IconName = React.ComponentProps<typeof Icon>['name'];
-type Item = { label: string; path: string; icon: IconName; match: (p: string) => boolean; group: string; radar?: boolean };
-// Agrupado pelo que o dono faz: o dinheiro primeiro, depois a IA, depois a conta.
+type Item = { label: string; path: string; icon: IconName };
 const ITEMS: Item[] = [
-  { group: 'Negócios', label: 'Início', path: '/', icon: 'home', match: (p) => p === '/' || p.startsWith('/detalhes') },
-  { group: 'Negócios', label: 'Vendas', path: '/vendas', icon: 'dollar-sign', match: (p) => p.startsWith('/vendas'), radar: true },
-  { group: 'Negócios', label: 'Radar', path: '/radar', icon: 'target', match: (p) => p.startsWith('/radar'), radar: true },
-  { group: 'Negócios', label: 'Agenda', path: '/agenda', icon: 'calendar', match: (p) => p.startsWith('/agenda') },
-  { group: 'Inteligência artificial', label: 'Agentes', path: '/agentes', icon: 'cpu', match: (p) => p.startsWith('/agente') },
-  { group: 'Inteligência artificial', label: 'Avisos', path: '/avisos', icon: 'bell', match: (p) => p.startsWith('/avisos') },
-  { group: 'Inteligência artificial', label: 'Registros', path: '/registros', icon: 'list', match: (p) => p.startsWith('/registros') },
-  { group: 'Inteligência artificial', label: 'Relatórios', path: '/relatorios', icon: 'bar-chart-2', match: (p) => p.startsWith('/relatorios') },
+  { label: 'Radar', path: '/radar', icon: 'target' },
+  { label: 'Íris', path: '/iris', icon: 'message-circle' },
+  { label: 'Agenda', path: '/agenda', icon: 'calendar' },
 ];
-const ROW = 42, GAP = 2, HEAD = 34;
+const ROW = 42, GAP = 2;
 const OUT = Easing.bezier(0.16, 1, 0.3, 1);
 
-// Menu lateral do computador: azul-noite, grupos por assunto, o destaque dourado desliza até o item ativo.
+// Menu lateral do computador: azul-noite, o destaque dourado desliza até o item ativo.
 export default function Sidebar() {
   useTheme(); // redesenha ao trocar o tema
   const pathname = usePathname();
   const palette = usePalette();
-  const { requests } = useApp();
   const { user, logout } = useAuth();
-  const open = requests.filter((r) => r.status === 'open').length;
-  const { unread } = useNotifs();
   const shown = user?.type === 'cnpj' ? user.company || user.name : user?.name || '';
-  // com a API, Radar e Vendas só aparecem para as contas liberadas no servidor (RADAR_ACCOUNTS)
-  const items = ITEMS.filter((it) => !it.radar || !live || !!user?.features?.radar);
-  // posição de cada item (os títulos dos grupos ocupam espaço)
-  const tops: number[] = [];
-  let yy = 0, last = '';
-  items.forEach((it) => { if (it.group !== last) { yy += HEAD; last = it.group; } tops.push(yy); yy += ROW + GAP; });
   const onConta = pathname.startsWith('/conta') || pathname.startsWith('/privacidade') || pathname.startsWith('/sessoes');
-  const idx = items.findIndex((it) => it.match(pathname));
-  const y = useSharedValue(tops[Math.max(idx, 0)] ?? 0);
+  const idx = ITEMS.findIndex((it) => pathname.startsWith(it.path));
+  const y = useSharedValue(Math.max(idx, 0) * (ROW + GAP));
   const vis = useSharedValue(idx >= 0 ? 1 : 0);
   useEffect(() => {
-    if (idx >= 0) y.set(withTiming(tops[idx]!, { duration: 460, easing: OUT }));
+    if (idx >= 0) y.set(withTiming(idx * (ROW + GAP), { duration: 460, easing: OUT }));
     vis.set(withTiming(idx >= 0 ? 1 : 0, { duration: 220 }));
-  }, [idx, y, vis]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [idx, y, vis]);
   const hl = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }], opacity: vis.get() }));
-  let prev = '';
   return (
     <View style={s.side}>
       <Pressable onPress={() => router.navigate('/')} accessibilityRole="link" accessibilityLabel="Nexo, início" style={s.brand}>
@@ -68,21 +49,14 @@ export default function Sidebar() {
       </Pressable>
       <View accessibilityRole="navigation" accessibilityLabel="Menu principal">
         <Animated.View style={[s.hl, hl]} pointerEvents="none" importantForAccessibility="no-hide-descendants" aria-hidden><View style={s.bar} /></Animated.View>
-        {items.map((it, i) => {
+        {ITEMS.map((it, i) => {
           const on = i === idx;
-          const head = it.group !== prev ? it.group : null;
-          prev = it.group;
           return (
-            <View key={it.path}>
-              {head && <View style={{ height: HEAD, justifyContent: 'flex-end', paddingHorizontal: 14, paddingBottom: 8 }}><T v="caption" c="onNavyMuted" style={{ opacity: 0.8 }}>{head}</T></View>}
-              <Pressable onPress={() => router.navigate(it.path as never)} accessibilityRole="link" accessibilityState={{ selected: on }} accessibilityLabel={it.label} {...({ 'aria-current': on ? 'page' : undefined } as object)}
-                style={(st) => [s.item, { marginBottom: GAP }, !on && (st as { hovered?: boolean }).hovered ? { backgroundColor: 'rgba(255,255,255,0.04)' } : null]}>
-                <Icon name={it.icon} size={18} c={on ? 'gold' : 'onNavyMuted'} />
-                <T v="label" c={on ? 'onNavy' : 'onNavyMuted'} style={{ flex: 1, fontSize: 14.5 }}>{it.label}</T>
-                {it.path === '/registros' && open > 0 && <View style={s.badge}><T v="caption" c="onPrimary" num>{open}</T></View>}
-                {it.path === '/avisos' && unread > 0 && <View style={s.badge} accessibilityLabel={`${unread} não lidos`}><T v="caption" c="onPrimary" num>{unread > 99 ? '99+' : unread}</T></View>}
-              </Pressable>
-            </View>
+            <Pressable key={it.path} onPress={() => router.navigate(it.path as never)} accessibilityRole="link" accessibilityState={{ selected: on }} accessibilityLabel={it.label} {...({ 'aria-current': on ? 'page' : undefined } as object)}
+              style={(st) => [s.item, { marginBottom: GAP }, !on && (st as { hovered?: boolean }).hovered ? { backgroundColor: 'rgba(255,255,255,0.04)' } : null]}>
+              <Icon name={it.icon} size={18} c={on ? 'gold' : 'onNavyMuted'} />
+              <T v="label" c={on ? 'onNavy' : 'onNavyMuted'} style={{ flex: 1, fontSize: 14.5 }}>{it.label}</T>
+            </Pressable>
           );
         })}
       </View>
@@ -109,7 +83,6 @@ const s = themed(() => StyleSheet.create({
   hl: { position: 'absolute', left: 0, right: 0, top: 0, height: ROW, borderRadius: 11, backgroundColor: color.navySoft, overflow: 'hidden' },
   bar: { position: 'absolute', left: 0, top: 11, bottom: 11, width: 3, borderTopRightRadius: 3, borderBottomRightRadius: 3, backgroundColor: color.gold },
   item: { height: ROW, borderRadius: 11, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  badge: { minWidth: 20, height: 20, borderRadius: radius.pill, backgroundColor: color.gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   acct: { marginTop: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.1)' },
   out: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
 }));

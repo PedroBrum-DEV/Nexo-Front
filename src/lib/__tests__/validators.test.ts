@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageFrom, dateToISO, isCNPJ, isCPF, isDoc, isEmail, maskAuto, maskDate, passwordOk } from '../validators';
+import { ageFrom, dateToISO, isCNPJ, isCPF, isDoc, isEmail, isLogin, maskAuto, maskLogin, maskDate, passwordOk, validateQuick } from '../validators';
 
 describe('CPF e CNPJ', () => {
   it('aceita documentos válidos, com ou sem máscara', () => {
@@ -64,5 +64,30 @@ describe('senha e e-mail', () => {
     expect(isEmail('maria@exemplo.com')).toBe(true);
     expect(isEmail('maria@exemplo')).toBe(false);
     expect(isEmail('maria exemplo@x.com')).toBe(false);
+  });
+});
+
+describe('login com CPF, CNPJ ou e-mail', () => {
+  it('põe a máscara só no documento completo', () => {
+    expect(maskLogin('52998224725')).toBe('529.982.247-25');
+    expect(maskLogin('11222333000181')).toBe('11.222.333/0001-81');
+    expect(maskLogin('5299')).toBe('5299');
+  });
+  it('não mexe no e-mail, nem quando começa com números', () => {
+    expect(maskLogin('123ana@x.com')).toBe('123ana@x.com');
+    expect(maskLogin('529.982.247-25@x.com')).toBe('52998224725@x.com');
+  });
+  it('valida os três formatos', () => {
+    expect(isLogin('529.982.247-25')).toBe(true);
+    expect(isLogin('ana@x.com')).toBe(true);
+    expect(isLogin('ana@x')).toBe(false);
+    expect(isLogin('123')).toBe(false);
+  });
+});
+
+describe('cadastro rápido', () => {
+  it('exige nome, e-mail, senha e 18 anos', () => {
+    expect(Object.keys(validateQuick({ name: '', email: '', password: '', adult: false })).sort()).toEqual(['adult', 'email', 'name', 'password']);
+    expect(validateQuick({ name: 'Bia', email: 'bia@x.com', password: 'senha1234', adult: true })).toEqual({});
   });
 });

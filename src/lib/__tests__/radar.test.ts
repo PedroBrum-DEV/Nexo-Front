@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blockers, count, matches, money, needsSite, parsePrice, priceOk, ratingText, searchError, searchLabel, type Prospect, type ProspectSummary } from '../radar';
+import { blocker, count, isLead, matches, searchResult, needsSite, ratingText, searchError, searchLabel, waLink, type ProspectSummary } from '../radar';
 
 const base: ProspectSummary = { id: 'p', name: 'Barbearia Silva', reviews: 0, inBairro: true, siteStatus: 'sem_site', siteScore: 100, siteIssues: [], status: 'novo', photoCount: 0, prepared: false, createdAt: 0, updatedAt: 0 };
 const p = (o: Partial<ProspectSummary>): ProspectSummary => ({ ...base, ...o });
@@ -32,10 +32,21 @@ describe('filtros do Radar', () => {
 });
 
 describe('formulário e formatação', () => {
-  it('busca exige cidade e nicho', () => {
-    expect(searchError('', 'barbearia')).toMatch(/cidade/);
-    expect(searchError('Curitiba', ' ')).toMatch(/nicho/);
-    expect(searchError('Curitiba', 'barbearia')).toBe('');
+  it('busca exige cidade e pedido', () => {
+    expect(searchError('', 'barbearias sem site')).toMatch(/cidade/);
+    expect(searchError('Curitiba', ' ')).toMatch(/que empresas/);
+    expect(searchError('Curitiba', 'barbearias')).toBe('');
+  });
+  it('com pedido, vale o que combina ou falta conferir, mesmo com site em dia', () => {
+    const f = (match: 'sim' | 'conferir' | 'nao') => p({ siteStatus: 'ok', fit: { match, score: 50, reasons: [] } });
+    expect([f('sim'), f('conferir'), f('nao')].map(isLead)).toEqual([true, true, false]);
+    expect(count([f('sim'), f('conferir'), f('nao')], 'oportunidades')).toBe(2);
+    expect(count([f('sim'), f('conferir'), f('nao')], 'conferir')).toBe(1);
+  });
+  it('resume a busca', () => {
+    const s = { id: 's', cidade: 'Curitiba', status: 'done' as const, found: 9, added: 3, noSite: 1, outdated: 1, ok: 1, skipped: 0, at: 0 };
+    expect(searchResult({ ...s, pedido: 'x', match: 1, maybe: 2, no: 4 })).toBe('1 combina · 2 para conferir · 4 não combinam');
+    expect(searchResult({ ...s, nicho: 'barbearia' })).toBe('3 empresas novas · 1 sem site · 1 com site ruim');
   });
   it('rótulos', () => {
     expect(searchLabel({ nicho: 'barbearia', bairro: 'Batel', cidade: 'Curitiba' })).toBe('barbearia em Batel, Curitiba');
@@ -43,31 +54,16 @@ describe('formulário e formatação', () => {
     expect(ratingText(4.8, 213)).toBe('4,8 ★ (213)');
     expect(ratingText(null)).toBe('');
   });
-  it('preços', () => {
-    expect(parsePrice('1500')).toBe(150000);
-    expect(parsePrice('1.500,00')).toBe(150000);
-    expect(parsePrice('R$ 900')).toBe(90000);
-    expect(parsePrice('49,9')).toBe(4990);
-    expect(parsePrice('barato')).toBeNull();
-    expect(money(150000)).toBe('R$ 1.500,00');
-    expect(priceOk('R$ 120,00')).toBe(true);
-    expect(priceOk('')).toBe(true);
-    expect(priceOk('cento e vinte')).toBe(false);
-  });
 });
 
-describe('o que falta para enviar', () => {
-  const full: Prospect = { ...base, prepared: true, whatsapp: '5541999990000', message: 'Oi!', highlights: [], services: [], researchedAt: 1, photos: [] };
-  const ok = { agent: { id: 'a', name: 'Comercial', connected: true, active: true }, limits: { perDay: 20, sentToday: 0, window: 'seg a sex, 9h às 18h', openNow: true } };
-  it('pronto para enviar', () => { expect(blockers(full, ok)).toEqual([]); });
-  it('lista cada pendência', () => {
-    const b = blockers({ ...full, prepared: false, whatsapp: null, message: '' }, { agent: null, limits: { ...ok.limits, openNow: false, sentToday: 20 } });
-    expect(b.length).toBe(6);
-    expect(b.join(' ')).toMatch(/IA de vendas/);
-    expect(b.join(' ')).toMatch(/horário comercial/);
+describe('primeiro contato pelo WhatsApp do usuário', () => {
+  const lim = { planPerDay: 5, sentToday: 0 };
+  it('diz o que falta', () => {
+    expect(blocker({ whatsapp: '5541999990000' }, 'Oi!', lim)).toBe('');
+    expect(blocker({ whatsapp: '5541999990000' }, ' ', lim)).toMatch(/mensagem/);
+    expect(blocker({ whatsapp: null }, 'Oi!', lim)).toMatch(/WhatsApp/);
+    expect(blocker({ whatsapp: '55' }, 'Oi!', { planPerDay: 5, sentToday: 5 })).toMatch(/5 primeiros contatos/);
+    expect(blocker({ whatsapp: '55' }, 'Oi!', { planPerDay: 0, sentToday: 50 })).toBe('');
   });
-  it('agente desconectado ou parado', () => {
-    expect(blockers(full, { ...ok, agent: { ...ok.agent, connected: false } })[0]).toMatch(/Conecte/);
-    expect(blockers(full, { ...ok, agent: { ...ok.agent, active: false } })[0]).toMatch(/Inicie/);
-  });
+  it('link com o texto pronto', () => expect(waLink('+55 41 99999-0000', 'Oi, tudo bem?\nSou o Zé & cia')).toBe('https://wa.me/5541999990000?text=Oi%2C%20tudo%20bem%3F%0ASou%20o%20Z%C3%A9%20%26%20cia'));
 });

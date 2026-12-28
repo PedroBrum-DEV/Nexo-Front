@@ -1,281 +1,197 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Linking, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { live, remote } from '../../../lib/api';
+import { STUDY } from '../../../lib/iris';
 import { useApp } from '../../../lib/store';
 import { useTheme } from '../../../lib/ThemeContext';
 import { useLayout } from '../../../lib/layout';
-import { copyText } from '../../../lib/clipboard';
-import { fmtPhone } from '../../../lib/format';
+import { takeRequest } from '../../../lib/pedido';
+import { norm } from '../../../lib/format';
 import { color } from '../../../lib/theme';
-import {
-  ALL_NEEDS, FILTERS, NEED_LABEL, NEG_LABEL, OFFER_LABEL, STATUS_LABEL, canContact, canPreview, contactLine, eta, hasEmail, hasWhatsapp, matches, searchError, toggle, when,
-  type Channel, type Company, type Filter, type Need, type NegItem, type RadarOverview,
-} from '../../../lib/radar';
-import { Button, Card, Check, Chip, Chips, Divider, Empty, ErrorState, Notice, Pill, Reveal, SectionTitle, Segmented, Skeleton, T, TextField } from '../../../components/ui';
+import { FILTERS, IDEAS, MATCH_LABEL, SITE_LABEL, STATUS_LABEL, count, matches, ratingText, searchError, searchLabel, searchResult, usageLeft, type Filter, type ProspectSummary, type RadarOverview } from '../../../lib/radar';
+import { Button, Card, Check, Chip, Chips, Empty, ErrorState, ErrorText, Icon, Pill, Reveal, Skeleton, T, Tap, TextField } from '../../../components/ui';
 import { Screen } from '../../../components/Screen';
 
 const PAGE = 30;
 
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <View accessible accessibilityLabel={`${label}: ${value}`} style={{ flexGrow: 1, flexBasis: 110, backgroundColor: color.subtle, borderRadius: 12, padding: 12, gap: 2 }}>
-      <T v="title" num>{value}</T>
-      <T v="caption" c="muted">{label}</T>
-    </View>
-  );
-}
-
-function Negotiation({ items, activeId }: { items: NegItem[]; activeId: string | null }) {
-  if (!items.length) return <T c="muted">Nenhuma negociação em andamento.</T>;
-  return (
-    <View style={{ gap: 10 }}>
-      {items.map((it) => {
-        const [label, tone] = NEG_LABEL[it.state as Exclude<NegItem['state'], ''>] ?? [it.state, 'mute' as const];
-        return (
-          <View key={it.id} style={{ gap: 4 }}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-              <Pill tone={tone}>{label}</Pill>
-              <T v="label">{it.company}</T>
-              {it.id === activeId ? <T v="caption" c="success">vez dela</T> : null}
-            </View>
-            <T v="small" c="muted">
-              {[
-                it.nextReplyAt ? `responde ${eta(it.nextReplyAt)}` : '',
-                it.stage ? `etapa: ${it.stage}` : '',
-                it.state === 'pausada' ? (it.resumes ? 'já foi retomada' : 'será retomada com o contexto') : '',
-              ].filter(Boolean).join(' · ') || 'aguardando'}
-            </T>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
-type CardProps = {
-  c: Company; i: number; open: boolean; busy: boolean;
-  onToggle: () => void; onContact: (ch: Channel) => void; onPreview: () => void; onSkip: () => void; onCopy: (t: string) => void;
-};
-
-function CompanyCard({ c, i, open, busy, onToggle, onContact, onPreview, onSkip, onCopy }: CardProps) {
-  const [statusLabel, tone] = STATUS_LABEL[c.status] ?? [c.status, 'mute' as const];
-  const neg = c.negState ? NEG_LABEL[c.negState] : null;
-  const where = [c.hasSite ? c.domain : 'Sem site próprio', c.address].filter(Boolean).join(' · ');
+function ProspectCard({ p, i, busy, onStudy, onDiscard }: { p: ProspectSummary; i: number; busy: boolean; onStudy: () => void; onDiscard: () => void }) {
+  const [broken, setBroken] = useState(false); // foto que não abre: o cartão fica sem ela
+  const [site, siteTone] = SITE_LABEL[p.siteStatus];
+  const [st, stTone] = STATUS_LABEL[p.status];
+  const open = () => router.push({ pathname: '/radar/[id]', params: { id: p.id } });
   return (
     <Reveal i={Math.min(i, 8)}>
-      <Card style={{ gap: 10 }}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-          <T v="title" style={{ fontSize: 17, flexShrink: 1 }}>{c.company}</T>
-          <Pill tone={tone}>{statusLabel}</Pill>
-          {neg ? <Pill tone={neg[1]}>{neg[0]}</Pill> : null}
-        </View>
-        <T v="small" c="muted">{where}</T>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-          {c.needs.length
-            ? c.needs.map((n) => <Pill key={n} tone="ia">{NEED_LABEL[n] ?? n}</Pill>)
-            : <Pill tone="mute">Nenhuma necessidade</Pill>}
-          {c.offerType ? <T v="small" c="muted">Oferta: {OFFER_LABEL[c.offerType] ?? c.offerType}</T> : null}
-        </View>
-        <T v="small" c="muted">{contactLine(c, fmtPhone)} · nota {c.score}</T>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Button label={open ? 'Ocultar detalhes' : 'Detalhes'} variant="secondary" small full={false} onPress={onToggle} />
-          {canContact(c) && hasWhatsapp(c) ? <Button label="Contatar no WhatsApp" icon="message-circle" small full={false} disabled={busy} onPress={() => onContact('whatsapp')} hint="Envia agora a primeira mensagem pelo WhatsApp do agente" /> : null}
-          {canContact(c) && hasEmail(c) ? <Button label="Contatar por e-mail" icon="mail" small full={false} disabled={busy} onPress={() => onContact('email')} hint="Envia agora a primeira mensagem por e-mail" /> : null}
-          {canPreview(c) ? <Button label={c.demoUrl ? 'Atualizar esboço' : 'Gerar esboço'} icon="layout" variant="secondary" small full={false} disabled={busy} onPress={onPreview} hint="Cria uma prévia personalizada para esta empresa" /> : null}
-          {canContact(c) ? <Button label="Descartar" variant="secondary" small full={false} disabled={busy} onPress={onSkip} /> : null}
-        </View>
-        {open ? (
-          <View style={{ gap: 10 }}>
-            <Divider />
-            <T><T v="label">O que ela precisa: </T>{c.needNote || 'Nenhuma necessidade identificada.'}</T>
-            {c.reason ? <T v="small" c="muted">Análise: {c.reason}</T> : null}
-            {c.siteSignals ? <T v="small" c="muted">Sinais do site: {c.siteSignals}</T> : null}
-            {c.profile || c.objection || c.stage ? <T v="small" c="muted">{[c.profile && `Perfil: ${c.profile}`, c.objection && `Objeção: ${c.objection}`, c.stage && `Etapa: ${c.stage}`].filter(Boolean).join(' · ')}</T> : null}
-            {c.figures ? <T v="small" c="muted">Números dele: {c.figures}</T> : null}
-            {c.logoUrl || c.photos.length ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                {c.logoUrl ? <Image source={{ uri: c.logoUrl }} accessibilityLabel={`Logotipo de ${c.company}`} resizeMode="contain" style={{ width: 90, height: 44 }} /> : null}
-                {c.photos.slice(0, 3).map((u) => <Image key={u} source={{ uri: u }} accessibilityLabel={`Foto de ${c.company}`} style={{ width: 84, height: 62, borderRadius: 8 }} />)}
-              </View>
-            ) : null}
-            {c.message ? <View style={{ gap: 4 }}><T v="label">Primeira mensagem</T><View style={{ backgroundColor: color.subtle, borderRadius: 10, padding: 12 }}><T selectable>{c.message}</T></View></View> : null}
-            {c.note ? <T v="small" c="danger">{c.note}</T> : null}
-            {c.demoUrl ? (
-              <View style={{ gap: 8 }}>
-                <T v="small" c="muted" selectable>Esboço: {c.demoUrl}</T>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  <Button label="Abrir esboço" icon="external-link" small full={false} onPress={() => Linking.openURL(c.demoUrl!)} />
-                  <Button label="Copiar link" icon="copy" variant="secondary" small full={false} onPress={() => onCopy(c.demoUrl!)} />
-                </View>
-              </View>
-            ) : null}
+      <Card style={{ gap: 12 }}>
+        <Tap onPress={open} accessibilityRole="button" accessibilityLabel={`${p.name}. ${site}. ${st}`} scale={0.99} style={{ flexDirection: 'row', gap: 14, alignItems: 'flex-start' }}>
+          {p.photo && !broken ? <Image source={{ uri: p.photo }} style={{ width: 64, height: 64, borderRadius: 12, backgroundColor: color.subtle }} onError={() => setBroken(true)} accessibilityIgnoresInvertColors />
+            : null}
+          <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
+            <T v="title" style={{ fontSize: 17 }} numberOfLines={2}>{p.name}</T>
+            <T v="small" c="muted" numberOfLines={1}>{[p.nicho, p.bairro && p.inBairro ? p.bairro : p.address?.split(',').slice(-2, -1)[0]?.split(' - ').pop(), ratingText(p.rating, p.reviews)].filter(Boolean).join(' · ')}</T>
+            <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+              {p.fit ? <Pill tone={MATCH_LABEL[p.fit.match][1]}>{MATCH_LABEL[p.fit.match][0]}</Pill> : null}
+              {(!p.fit || p.siteOffer) && <Pill tone={siteTone}>{site}{p.siteStatus === 'ultrapassado' ? ` · ${p.siteScore}` : ''}</Pill>}
+              {p.status !== 'novo' && <Pill tone={stTone}>{st}</Pill>}
+              {!p.inBairro && <Pill tone="mute">Fora do bairro</Pill>}
+              {!p.whatsapp && <Pill tone="mute">Sem WhatsApp</Pill>}
+            </View>
+            {p.fit?.reasons.length ? <T v="small" numberOfLines={3}>{p.fit.reasons.slice(0, 2).join('. ')}</T> : null}
+            {p.error ? <T v="small" c="danger">{p.error}</T> : null}
           </View>
-        ) : null}
+        </Tap>
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          {p.status === 'pronto' ? <Button label="Ver a mensagem" icon="send" small full={false} onPress={open} /> : p.status === 'novo' ? <Button label="Estudar com a Íris" icon="message-circle" small full={false} loading={busy} onPress={onStudy} hint="A Íris pesquisa a empresa e escreve a abordagem" /> : <Button label="Abrir" variant="secondary" small full={false} onPress={open} />}
+          {p.fit?.match === 'conferir' && p.instagram ? <Button label="Ver Instagram" icon="instagram" variant="secondary" small full={false} onPress={() => { Linking.openURL(p.instagram!).catch(() => {}); }} /> : null}
+          {(p.status === 'novo' || p.status === 'pronto') && <Button label="Descartar" variant="ghost" small full={false} disabled={busy} onPress={onDiscard} />}
+        </View>
       </Card>
     </Reveal>
   );
 }
 
 export default function Radar() {
-  useTheme();
-  const { wide } = useLayout();
+  useTheme(); // a página se redesenha ao trocar o tema
   const { say } = useApp();
+  const { wide } = useLayout();
+  const params = useLocalSearchParams<{ empresa?: string }>();
   const [data, setData] = useState<RadarOverview | null>(null);
   const [error, setError] = useState('');
-  const hydrated = useRef(false);
-  // formulário de pesquisa
-  const [location, setLocation] = useState('');
-  const [segment, setSegment] = useState('');
-  const [problems, setProblems] = useState<Need[]>(ALL_NEEDS);
+  const [cidade, setCidade] = useState('');
+  const [bairro, setBairro] = useState('');
+  const [pedido, setPedido] = useState('');
+  const [oferta, setOferta] = useState('');
+  const [onlyLast, setOnlyLast] = useState(true); // mostra só o resultado da última busca por pedido
+  const [formErr, setFormErr] = useState('');
   const [searching, setSearching] = useState(false);
-  const [formError, setFormError] = useState('');
-  // automático
-  const [auto, setAuto] = useState(false);
-  const [autoContact, setAutoContact] = useState(false);
-  const [firstContact, setFirstContact] = useState<Channel>('whatsapp');
-  const [offer, setOffer] = useState('');
-  const [terms, setTerms] = useState('');
-  const [saving, setSaving] = useState(false);
-  // lista
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<Filter>('oportunidades');
+  const [q, setQ] = useState('');
   const [limit, setLimit] = useState(PAGE);
-  const [openId, setOpenId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [form, setForm] = useState(false); // celular: com uma busca feita, o formulário vira um resumo
+  const hydrated = useRef(false);
+
+  // link com ?empresa= abre direto a empresa
+  useEffect(() => { if (params.empresa) router.push({ pathname: '/radar/[id]', params: { id: params.empresa } }); }, [params.empresa]);
 
   const load = useCallback(() => {
     if (!live) return;
-    remote.radar()
-      .then((d) => {
-        setData(d); setError('');
-        if (!hydrated.current) {
-          hydrated.current = true;
-          const c = d.config;
-          setLocation(c.location || ''); setProblems(c.problems.length ? c.problems : ALL_NEEDS); setAuto(c.auto); setAutoContact(c.autoContact);
-          setFirstContact(c.firstContact); setOffer(c.offer || ''); setTerms(c.terms || '');
-        }
-      })
-      .catch((e: Error) => setError(e.message));
+    remote.radar().then((d) => {
+      setData(d); setError('');
+      if (!hydrated.current) {
+        hydrated.current = true;
+        const s = d.searches[0];
+        if (s) { setCidade(s.cidade); setBairro(s.bairro ?? ''); setPedido(s.pedido ?? ''); }
+        setOferta(s?.oferta ?? d.config.offer ?? '');
+        takeRequest().then((t) => { if (t) { setPedido(t); setForm(true); } }); // veio da página de apresentação
+      }
+    }).catch((e: Error) => setError(e.message));
   }, []);
-  // atualiza a cada 5 s enquanto a tela está aberta (a busca e as negociações andam sozinhas no servidor)
-  useFocusEffect(useCallback(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t); }, [load]));
+  // atualiza sozinho: rápido enquanto há busca ou pesquisa em andamento, devagar no resto do tempo
+  const busy = !!data && (data.searches.some((s) => s.status === 'running') || data.prospects.some((p) => p.status === 'preparando'));
+  useFocusEffect(useCallback(() => {
+    load();
+    const t = setInterval(load, busy ? 3000 : 20000);
+    return () => clearInterval(t);
+  }, [load, busy]));
 
-  const running = !!data?.status.running;
-  const search = () => {
-    const err = searchError(location, problems);
-    setFormError(err);
-    if (err) return;
+  const search = async () => {
+    const e = searchError(cidade, pedido);
+    setFormErr(e);
+    if (e) return;
     setSearching(true);
-    remote.radarSearch({ location: location.trim(), problems, ...(segment.trim() ? { segment: segment.trim() } : {}) })
-      .then(() => { say('Pesquisa iniciada. As empresas aparecem aqui em instantes.'); load(); })
-      .catch((e: Error) => setFormError(e.message))
-      .finally(() => setSearching(false));
+    try { await remote.radarSearch({ cidade: cidade.trim(), bairro: bairro.trim(), pedido: pedido.trim(), oferta: oferta.trim() }); setFilter('oportunidades'); setOnlyLast(true); setLimit(PAGE); setForm(false); load(); say('Procurando empresas. A lista atualiza sozinha.'); }
+    catch (er) { setFormErr((er as Error).message); }
+    setSearching(false);
   };
-  const save = () => {
-    setSaving(true);
-    remote.radarConfig({ location: location.trim(), problems, auto, autoContact, firstContact, offer, terms })
-      .then(() => { say('Configuração do Radar salva.'); load(); })
-      .catch((e: Error) => say(`Não consegui salvar: ${e.message}`))
-      .finally(() => setSaving(false));
+  const act = async (p: ProspectSummary, fn: () => Promise<unknown>, ok: string) => {
+    setBusyId(p.id);
+    try { await fn(); say(ok); load(); } catch (e) { say((e as Error).message); }
+    setBusyId(null);
   };
-  const act = (c: Company, run: () => Promise<unknown>, ok: string) => {
-    setBusyId(c.id);
-    run().then(() => { say(ok); load(); }).catch((e: Error) => say(e.message)).finally(() => setBusyId(null));
-  };
-  const copy = async (t: string) => { if (await copyText(t)) say('Link copiado.'); };
 
-  const list = (data?.companies ?? []).filter((c) => matches(c, filter));
+  const study = async (p: ProspectSummary) => {
+    setBusyId(p.id);
+    try { await remote.irisSay(STUDY, p.id); router.navigate({ pathname: '/iris', params: { empresa: p.id } }); } catch (e) { say((e as Error).message); }
+    setBusyId(null);
+  };
+
+  if (!live) {
+    return (
+      <Screen tabbed title="Radar" width={1100}>
+        <Empty title="O Radar procura empresas de verdade" text="Ligue o app ao servidor (EXPO_PUBLIC_API_URL). Você diz que empresas procura e o que oferece. O servidor busca no mapa e confere cada uma." />
+      </Screen>
+    );
+  }
+
+  const current = data?.searches[0];
+  const scoped = onlyLast && current?.pedido && current.status !== 'error' ? (data?.prospects ?? []).filter((p) => p.searchId === current.id) : data?.prospects ?? [];
+  const list = scoped.filter((p) => matches(p, filter) && (!q.trim() || norm(`${p.name} ${p.nicho ?? ''} ${p.bairro ?? ''}`).includes(norm(q))));
   const shown = list.slice(0, limit);
-  const cfg = data?.config;
-  const wa = data?.whatsapp;
-  let n = 0;
+  const running = data?.searches.find((s) => s.status === 'running');
+  const last = data?.searches.find((s) => s.status !== 'running');
+  const editing = wide || form || !current;
+  const gu = data?.provider.googleUsage;
+  const noQuota = !!gu && usageLeft(gu.text) === 0;
 
-  const searchCard = (
-    <Card style={{ gap: 14, flex: wide ? 1 : undefined }}>
-      <SectionTitle>Pesquisar empresas</SectionTitle>
-      <TextField label="Localização" value={location} onChangeText={setLocation} placeholder="Ex.: Campinas, SP" autoCapitalize="words" />
-      <TextField label="Tipo de negócio (opcional)" value={segment} onChangeText={setSegment} placeholder="Ex.: barbearia" hint="Em branco, o Radar alterna entre vários tipos de negócio." />
-      <View style={{ gap: 4 }}>
-        <T v="label">Problema que os nossos serviços resolvem</T>
-        {(data?.problemTypes ?? ALL_NEEDS.map((id) => ({ id, label: NEED_LABEL[id] }))).map((p) => (
-          <Check key={p.id} checked={problems.includes(p.id)} onChange={() => setProblems((l) => toggle(l, p.id))} label={p.label} />
-        ))}
-      </View>
-      {formError ? <T v="small" c="danger" role="alert">{formError}</T> : null}
-      <Button label={running ? 'Pesquisando…' : 'Pesquisar'} icon="search" loading={searching || running} disabled={searching || running || !data?.status.searchOn} onPress={search} hint="Procura empresas e identifica o que cada uma precisa" />
-      {running ? <T v="small" c="muted" accessibilityLiveRegion="polite">Buscando e analisando empresas…</T> : null}
-    </Card>
-  );
-
-  const autoCard = (
-    <Card style={{ gap: 14, flex: wide ? 1 : undefined }}>
-      <SectionTitle>Automático</SectionTitle>
-      <Check checked={auto} onChange={setAuto} label="Buscar sozinho a cada 4 horas (até 10 empresas por busca)" />
-      <Check checked={autoContact} onChange={setAutoContact} label="Fazer o primeiro contato sozinho (dia útil, 9h às 18h, com intervalo entre envios)" />
-      <View style={{ gap: 6 }}>
-        <T v="label">Primeiro contato por</T>
-        <Segmented value={firstContact} onChange={setFirstContact} options={[['whatsapp', 'WhatsApp, senão e-mail'], ['email', 'Só e-mail']]} />
-        <T v="small" c="muted">{wa?.agentName ? `Agente: ${wa.agentName} (${wa.agentConnected ? 'conectado' : 'desconectado'})` : 'Nenhum agente de WhatsApp criado.'}</T>
-      </View>
-      <TextField label="Nossa oferta" value={offer} onChangeText={setOffer} multiline hint="O que a IA pode oferecer. Ela só oferece o que a empresa realmente precisa." />
-      <TextField label="O que a IA pode afirmar (prazo, suporte)" value={terms} onChangeText={setTerms} multiline hint="Ex.: entrega do SaaS em até 1 dia útil; problemas técnicos resolvidos pela nossa equipe." />
-      <Button label="Salvar" variant="secondary" loading={saving} onPress={save} />
-      <T v="small" c="muted">{cfg?.auto ? `Próxima busca automática: ${data?.status.nextRunAt ? when(data.status.nextRunAt) : 'em breve'}.` : 'Busca automática desligada.'}</T>
-    </Card>
-  );
+  const chips = FILTERS.filter(([k]) => k === filter || k === 'oportunidades' || k === 'todas' || count(scoped, k) > 0);
+  const status = running ? `Procurando ${searchLabel(running)}…`
+    : last?.status === 'error' ? last.error
+    : last ? searchResult(last) : '';
 
   return (
     <Screen tabbed title="Radar" width={1100}>
-      <T c="muted" style={{ marginTop: wide ? -12 : -4 }}>Encontre empresas que precisam do que você vende, veja a necessidade de cada uma e acompanhe as negociações.</T>
-      {!live ? (
-        <Empty title="O Radar procura empresas de verdade" text="Ligue o app ao servidor (EXPO_PUBLIC_API_URL). O servidor pesquisa empresas, descobre se precisam de site, de agendamento online ou de um site novo, e conversa com elas pelo WhatsApp." />
-      ) : (
+      {error && !data ? <ErrorState text={error} onRetry={load} /> : null}
+      {!data && !error ? <Skeleton h={120} /> : null}
+      {data ? (
         <>
-          {error ? <ErrorState text={error} onRetry={load} /> : null}
-          {!data && !error ? <View style={{ gap: 12 }}><Skeleton h={22} w="40%" /><Skeleton h={16} w="80%" /><Skeleton h={16} w="60%" /></View> : null}
-          {data && !data.status.searchOn ? <Notice title="A busca de empresas não está ligada no servidor">Defina SERPER_API_KEY (ou TAVILY_API_KEY, ou GOOGLE_CSE_KEY e GOOGLE_CSE_ID) no servidor.</Notice> : null}
-          {wa && !wa.official ? <Notice title="WhatsApp por integração não oficial">O WhatsApp pode restringir o número, principalmente em mensagens para quem nunca falou com você. O Radar mantém limite diário, intervalo, horário comercial e link de descadastro, mas o risco existe. Para evitar, use “Só e-mail” no primeiro contato.</Notice> : null}
-          {data && cfg?.autoContact && cfg.firstContact === 'whatsapp' && wa && !wa.agentConnected ? <Notice title="Nenhum agente de WhatsApp conectado e ativo">O primeiro contato automático vai por e-mail, quando a empresa tiver.</Notice> : null}
-          {data ? (
-            <>
-              <View style={wide ? { flexDirection: 'row', gap: 24, alignItems: 'flex-start' } : { gap: 16 }}>{searchCard}{autoCard}</View>
-              <Card style={{ gap: 14 }}>
-                <SectionTitle>Resumo</SectionTitle>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                  <Stat label="Encontradas" value={data.stats.found} />
-                  <Stat label="Para contatar" value={data.stats.pending} />
-                  <Stat label="Contatadas" value={data.stats.contacted} />
-                  <Stat label="Responderam" value={data.stats.replied} />
-                  <Stat label="Em negociação" value={data.stats.negotiating} />
-                  <Stat label="Fecharam" value={data.stats.closed} />
-                  <Stat label="Sem necessidade" value={data.stats.noNeed} />
-                </View>
-                {data.status.lastRun ? <T v="small" c="muted">Última busca ({when(data.status.lastRunAt)}): {data.status.lastRun}</T> : null}
-                <T v="small" c="muted">Envios hoje: {data.limits.sentToday} de {data.limits.maxPerDay}.</T>
-              </Card>
-              <Card style={{ gap: 14 }}>
-                <SectionTitle>Negociações</SectionTitle>
-                <Negotiation items={data.negotiation.items} activeId={data.negotiation.activeId} />
-                <T v="caption" c="muted">Uma negociação por vez. Quem fica 10 minutos sem responder é pausado e retomado depois, com o histórico.</T>
-              </Card>
-              <View style={{ gap: 12 }}>
-                <SectionTitle>Empresas encontradas</SectionTitle>
-                <Chips>{FILTERS.map(([k, label]) => <Chip key={k} label={label} on={filter === k} onPress={() => { setFilter(k); setLimit(PAGE); }} />)}</Chips>
-                {!list.length ? <Empty title={data.companies.length ? 'Nenhuma empresa neste filtro' : 'Nenhuma empresa ainda'} text={data.companies.length ? 'Troque o filtro para ver as outras.' : 'Informe a localização e toque em Pesquisar.'} /> : null}
-                {shown.map((c) => (
-                  <CompanyCard key={c.id} c={c} i={n++} open={openId === c.id} busy={busyId === c.id}
-                    onToggle={() => setOpenId((x) => (x === c.id ? null : c.id))}
-                    onContact={(ch) => act(c, () => remote.radarContact(c.id, ch), ch === 'email' ? 'E-mail enviado.' : 'Mensagem enviada pelo WhatsApp.')}
-                    onPreview={() => act(c, () => remote.radarPreview(c.id), 'Esboço pronto.')}
-                    onSkip={() => act(c, () => remote.radarSkip(c.id), 'Empresa descartada.')}
-                    onCopy={copy} />
-                ))}
-                {list.length > shown.length ? <Button label={`Mostrar mais (${list.length - shown.length})`} variant="secondary" small full={false} onPress={() => setLimit((l) => l + PAGE)} /> : null}
+          {!editing && current ? (
+            <Card style={{ gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <View style={{ flex: 1, gap: 2 }}><T v="title" numberOfLines={2}>{current.pedido || current.nicho}</T><T v="small" c="muted" numberOfLines={1}>{[current.bairro, current.cidade].filter(Boolean).join(', ')}</T></View>
+                <Button label="Nova busca" icon="search" small full={false} disabled={!!running} onPress={() => setForm(true)} />
               </View>
-            </>
-          ) : null}
+              {status ? <T v="small" c={last?.status === 'error' && !running ? 'danger' : 'muted'}>{status}</T> : null}
+              {!running && last?.avisos?.map((a) => <T key={a} v="small" c="goldDeep">{a}</T>)}
+            </Card>
+          ) : <Card style={{ gap: wide ? 14 : 12 }}>
+            <TextField label="Que empresas você procura?" value={pedido} onChangeText={setPedido} placeholder="Ex.: academias com Instagram parado" multiline maxLength={300} style={{ minHeight: wide ? 72 : 56 }} />
+            <Chips>{IDEAS.map(([a, b]) => <Chip key={a} label={a} on={pedido === a} onPress={() => { setPedido(a); setOferta(b); }} />)}</Chips>
+            <TextField label="O que você oferece?" value={oferta} onChangeText={setOferta} placeholder="Ex.: gestão de Instagram, produção de podcast" maxLength={80} hint="A Íris usa isto para escrever a abordagem." returnKeyType="next" />
+            <View style={{ flexDirection: 'row', flexWrap: wide ? 'nowrap' : 'wrap', gap: wide ? 12 : 10, alignItems: 'flex-end' }}>
+              <View style={{ flexGrow: 1, flexBasis: wide ? 0 : '40%' }}><TextField label="Cidade" value={cidade} onChangeText={setCidade} placeholder="Curitiba" autoCapitalize="words" returnKeyType="next" /></View>
+              <View style={{ flexGrow: 1, flexBasis: wide ? 0 : '40%' }}><TextField label="Bairro" value={bairro} onChangeText={setBairro} placeholder="Opcional" autoCapitalize="words" returnKeyType="search" onSubmitEditing={search} /></View>
+              <View style={{ flexBasis: wide ? 'auto' : '100%' }}><Button label={running ? 'Buscando…' : 'Buscar'} icon="search" full={!wide} loading={searching || !!running} disabled={!!running || noQuota} onPress={search} /></View>
+            </View>
+            <ErrorText>{formErr}</ErrorText>
+            {status ? <T v="small" c={last?.status === 'error' && !running ? 'danger' : 'muted'}>{status}</T> : null}
+            {last?.pedido && !running && last.status !== 'error' ? (
+              <View style={{ gap: 4 }}>
+                <T v="small" c="muted">Ramos: {last.nicho}{last.criterios?.length ? `. Procurei: ${last.criterios.join('; ')}` : ''}</T>
+                {last.avisos?.map((a) => <T key={a} v="small" c="goldDeep">{a}</T>)}
+              </View>
+            ) : null}
+            {!wide && current ? <Button label="Fechar" variant="ghost" small onPress={() => { setForm(false); setFormErr(''); }} /> : null}
+          </Card>}
+
+          <View style={{ gap: 12 }}>
+            {data.prospects.length > 0 && <Chips>{chips.map(([k, label]) => <Chip key={k} label={`${label} (${count(scoped, k)})`} on={filter === k} onPress={() => { setFilter(k); setLimit(PAGE); }} />)}</Chips>}
+            {current?.pedido && current.status !== 'error' && data.prospects.some((p) => p.searchId !== current.id) ? <Check checked={onlyLast} onChange={(v) => { setOnlyLast(v); setLimit(PAGE); }} label="Só as empresas da última busca" /> : null}
+            {scoped.length > 20 && <TextField label="Filtrar pelo nome" value={q} onChangeText={setQ} placeholder="Nome ou bairro" autoCorrect={false} />}
+            {!list.length && (wide || !editing || data.prospects.length > 0) ? <Empty title={running ? 'Procurando empresas' : data.prospects.length ? 'Nenhuma empresa neste filtro' : 'Conte quem você procura'} text={running ? 'Isso pode levar um ou dois minutos.' : data.prospects.length ? 'Troque o filtro para ver as outras.' : 'Escreva do seu jeito. O Radar busca as empresas, confere cada uma e mostra o motivo.'} /> : null}
+            <View style={wide ? { flexDirection: 'row', flexWrap: 'wrap', gap: 16 } : { gap: 12 }}>
+              {shown.map((p, i) => (
+                <View key={p.id} style={wide ? { flexBasis: '48%', flexGrow: 1, minWidth: 380 } : undefined}>
+                  <ProspectCard p={p} i={i} busy={busyId === p.id}
+                    onStudy={() => study(p)}
+                    onDiscard={() => act(p, () => remote.prospectUpdate(p.id, { status: 'descartado' }), 'Empresa descartada.')} />
+                </View>
+              ))}
+            </View>
+            {list.length > shown.length ? <Button label={`Mostrar mais (${list.length - shown.length})`} variant="secondary" small full={false} onPress={() => setLimit((l) => l + PAGE)} /> : null}
+          </View>
         </>
-      )}
+      ) : null}
     </Screen>
   );
 }

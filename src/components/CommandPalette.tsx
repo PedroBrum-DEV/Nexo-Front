@@ -4,11 +4,8 @@ import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useAuth } from '../lib/auth';
-import { live } from '../lib/api';
-import { conversations, KIND } from '../lib/data';
 import { norm } from '../lib/format';
 import { useLayout } from '../lib/layout';
-import { useApp } from '../lib/store';
 import { color, radius } from '../lib/theme';
 import { useTheme } from '../lib/ThemeContext';
 import { Icon, T, Tap, haptic } from './ui';
@@ -21,10 +18,9 @@ export const usePalette = () => useContext(PaletteCtx);
 const OUT = Easing.bezier(0.16, 1, 0.3, 1);
 export const MOD_KEY = Platform.OS === 'web' && typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || '') ? '⌘' : 'Ctrl';
 
-// Busca global (Ctrl+K): páginas, agentes, conversas, registros e ações. No celular abre pelo ícone de lupa.
+// Busca (Ctrl+K): telas e ações. No celular abre pelo ícone de lupa.
 export function PaletteProvider({ children }: { children: ReactNode }) {
-  const { agents, requests, sample, loadSample } = useApp();
-  const { logout, user } = useAuth();
+  const { logout } = useAuth();
   const { scheme, toggle } = useTheme();
   const [open, setOpen] = useState(false);
   const show = useCallback(() => setOpen(true), []);
@@ -32,33 +28,19 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
 
   const items = useMemo<Item[]>(() => {
     const go = (path: string) => () => router.navigate(path as never);
-    const list: Item[] = [
-      { id: 'p-home', group: 'Ir para', label: 'Início', icon: 'home', run: go('/'), keys: 'home resumo' },
-      { id: 'p-agenda', group: 'Ir para', label: 'Agenda', hint: 'Reuniões e horários marcados', icon: 'calendar', run: go('/agenda'), keys: 'reunioes meet horarios calendario' },
-      { id: 'p-avisos', group: 'Ir para', label: 'Avisos', hint: 'Central de notificações', icon: 'bell', run: go('/avisos'), keys: 'notificacoes alertas' },
-      { id: 'p-reg', group: 'Ir para', label: 'Registros', hint: 'O que precisa de decisão', icon: 'list', run: go('/registros'), keys: 'decidir pendencias' },
-      { id: 'p-ag', group: 'Ir para', label: 'Agentes', icon: 'cpu', run: go('/agentes') },
-      ...(!live || user?.features?.radar ? [{ id: 'p-radar', group: 'Ir para', label: 'Radar de sites', hint: 'Empresas sem site ou com site ultrapassado', icon: 'target', run: go('/radar'), keys: 'empresas prospeccao clientes pesquisar site vender negociacoes' } as Item,
-        { id: 'p-vendas', group: 'Ir para', label: 'Vendas', hint: 'Negócios fechados, valores e comprovantes', icon: 'dollar-sign', run: go('/vendas'), keys: 'vendas fechados dinheiro faturamento pix comprovante recebido valores' } as Item] : []),
-      { id: 'p-rel', group: 'Ir para', label: 'Relatórios', hint: 'Exportar CSV e PDF', icon: 'bar-chart-2', run: go('/relatorios'), keys: 'exportar csv pdf numeros' },
-      { id: 'p-conta', group: 'Ir para', label: 'Conta', hint: 'Foto, senha e aparência', icon: 'user', run: go('/conta'), keys: 'perfil senha foto avatar tema' },
+    return [
+      { id: 'p-radar', group: 'Ir para', label: 'Radar', hint: 'Diga que empresas você procura', icon: 'target', run: go('/radar'), keys: 'empresas prospeccao clientes buscar' },
+      { id: 'p-iris', group: 'Ir para', label: 'Íris', hint: 'Estudar empresas, escrever abordagens e documentos', icon: 'message-circle', run: go('/iris'), keys: 'ia inteligencia artificial contrato proposta documento assistente' },
+      { id: 'p-agenda', group: 'Ir para', label: 'Agenda', hint: 'Suas reuniões', icon: 'calendar', run: go('/agenda'), keys: 'reunioes horarios calendario' },
+      { id: 'p-conta', group: 'Ir para', label: 'Conta', hint: 'Plano, foto, senha e aparência', icon: 'user', run: go('/conta'), keys: 'perfil senha foto avatar tema plano' },
       { id: 'p-priv', group: 'Ir para', label: 'Privacidade e dados', hint: 'Baixar meus dados, excluir conta', icon: 'shield', run: go('/privacidade'), keys: 'lgpd exportar excluir apagar' },
       { id: 'p-sess', group: 'Ir para', label: 'Sessões ativas', hint: 'Aparelhos conectados', icon: 'smartphone', run: go('/sessoes'), keys: 'aparelhos dispositivos sair' },
-      { id: 'a-new', group: 'Ações', label: 'Criar novo agente', icon: 'plus', run: () => router.push('/agente/novo'), keys: 'novo adicionar modelo' },
       { id: 'a-theme', group: 'Ações', label: scheme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro', icon: scheme === 'dark' ? 'sun' : 'moon', run: toggle, keys: 'aparencia modo escuro claro' },
-      ...(!live && !sample ? [{ id: 'a-sample', group: 'Ações', label: 'Carregar dados de exemplo', icon: 'download' as IconName, run: loadSample, keys: 'demonstracao' }] : []),
       { id: 'a-out', group: 'Ações', label: 'Sair da conta', icon: 'log-out', run: logout },
     ];
-    agents.forEach((a) => {
-      list.push({ id: `ag-${a.id}`, group: 'Agentes', label: a.name, hint: [a.settings.company, 'conversas'].filter(Boolean).join(' · '), icon: 'cpu', run: () => router.navigate({ pathname: '/agente/[id]', params: { id: a.id } } as never) });
-      list.push({ id: `ac-${a.id}`, group: 'Agentes', label: `Configurações de ${a.name}`, hint: 'Instruções, WhatsApp e histórico de versões', icon: 'settings', run: () => router.navigate({ pathname: '/agente/[id]', params: { id: a.id, tab: 'config' } } as never), keys: 'instrucoes historico versoes whatsapp conectar teste' });
-    });
-    conversations.filter((c) => agents.some((a) => a.id === c.agent)).forEach((c) => list.push({ id: `c-${c.id}`, group: 'Conversas', label: c.name, hint: c.last, icon: 'message-circle', run: () => router.navigate({ pathname: '/agente/[id]/conversa/[cid]', params: { id: c.agent, cid: c.id } } as never) }));
-    requests.filter((r) => r.status === 'open').forEach((r) => list.push({ id: `r-${r.id}`, group: 'Registros', label: r.title, hint: `${KIND[r.kind]} · ${r.text}`, icon: 'alert-circle', run: go('/registros') }));
-    return list;
-  }, [agents, requests, sample, scheme, toggle, logout, loadSample, user]);
+  }, [logout, scheme, toggle]);
 
-  // atalhos de teclado (computador): Ctrl/⌘ + K abre a busca; "g" + letra navega; "n" cria agente; "t" troca o tema
+  // atalhos no computador; nunca disparam enquanto a pessoa digita
   const chord = useRef(0);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
@@ -71,12 +53,11 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
       if (k === '/') { e.preventDefault(); setOpen(true); return; }
       if (Date.now() - chord.current < 1200) {
         chord.current = 0;
-        const map: Record<string, string> = { h: '/', g: '/agenda', v: '/avisos', r: '/registros', a: '/agentes', e: '/radar', l: '/relatorios', c: '/conta', p: '/privacidade', s: '/sessoes' };
+        const map: Record<string, string> = { r: '/radar', i: '/iris', a: '/agenda', c: '/conta' };
         if (map[k]) { e.preventDefault(); router.navigate(map[k] as never); }
         return;
       }
       if (k === 'g') { chord.current = Date.now(); return; }
-      if (k === 'n') { router.push('/agente/novo'); return; }
       if (k === 't') toggle();
     };
     window.addEventListener('keydown', onKey);
@@ -106,7 +87,7 @@ function Palette({ items, onClose }: { items: Item[]; onClose: () => void }) {
 
   const results = useMemo(() => {
     const toks = norm(q).split(/\s+/).filter(Boolean);
-    if (!toks.length) return items.filter((i) => i.group === 'Ir para' || i.group === 'Ações' || i.id.startsWith('ag-')).slice(0, 14);
+    if (!toks.length) return items;
     return items.map((i) => {
       const lab = norm(i.label), all = `${lab} ${norm(i.hint ?? '')} ${norm(i.keys ?? '')} ${norm(i.group)}`;
       if (!toks.every((t) => all.includes(t))) return null;
@@ -131,14 +112,14 @@ function Palette({ items, onClose }: { items: Item[]; onClose: () => void }) {
         <Animated.View style={[{ width: '100%', maxWidth: 640, maxHeight: '86%', backgroundColor: color.bg, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 32, shadowOffset: { width: 0, height: 16 }, elevation: 12 }, panel]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, minHeight: 56, borderBottomWidth: 1, borderBottomColor: color.line }}>
             <Icon name="search" size={20} c="muted" />
-            <TextInput autoFocus value={q} onChangeText={(v) => { setQ(v); setSel(0); }} onKeyPress={key} onSubmitEditing={() => choose(results[idx])} placeholder="Buscar agente, conversa, registro ou ação…" placeholderTextColor={color.placeholder}
+            <TextInput autoFocus value={q} onChangeText={(v) => { setQ(v); setSel(0); }} onKeyPress={key} onSubmitEditing={() => choose(results[idx])} placeholder="Buscar tela ou ação…" placeholderTextColor={color.placeholder}
               accessibilityLabel="Buscar" returnKeyType="go" autoCorrect={false} autoCapitalize="none" selectionColor={color.primary}
               style={[{ flex: 1, minHeight: 52, fontSize: 16, color: color.ink, fontWeight: '500' }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null]} />
             <Tap onPress={onClose} accessibilityRole="button" accessibilityLabel="Fechar" scale={0.92} style={{ minWidth: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>{wide ? <T v="caption" c="muted" style={{ fontWeight: '700' }}>Esc</T> : <Icon name="x" size={20} c="muted" />}</Tap>
           </View>
           <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" style={{ maxHeight: 420 }} contentContainerStyle={{ paddingVertical: 6 }} accessibilityRole="list">
             <T v="caption" c="muted" style={{ position: 'absolute', opacity: 0, height: 0 }} accessibilityLiveRegion="polite">{results.length} {results.length === 1 ? 'resultado' : 'resultados'}</T>
-            {results.length === 0 && <View style={{ padding: 24, gap: 4 }}><T v="label">Nada encontrado</T><T v="small" c="muted">Tente outra palavra, como o nome de um agente ou de um cliente.</T></View>}
+            {results.length === 0 && <View style={{ padding: 24, gap: 4 }}><T v="label">Nada encontrado</T><T v="small" c="muted">Tente outra palavra, como agenda ou contrato.</T></View>}
             {results.map((it, i) => {
               const head = it.group !== lastGroup; lastGroup = it.group; const on = i === idx;
               return (
@@ -155,7 +136,7 @@ function Palette({ items, onClose }: { items: Item[]; onClose: () => void }) {
             })}
           </ScrollView>
           {wide && <View style={{ flexDirection: 'row', gap: 16, paddingHorizontal: 18, paddingVertical: 10, borderTopWidth: 1, borderTopColor: color.line, backgroundColor: color.subtle, flexWrap: 'wrap' }}>
-            <T v="caption" c="muted">↑↓ navegar</T><T v="caption" c="muted">Enter abrir</T><T v="caption" c="muted">Esc fechar</T><T v="caption" c="muted">g + h/g/v/r/a/e/l/c: ir para · n: novo agente · t: tema</T>
+            <T v="caption" c="muted">↑↓ navegar</T><T v="caption" c="muted">Enter abrir</T><T v="caption" c="muted">Esc fechar</T><T v="caption" c="muted">g + r/i/a/c: ir para · t: tema</T>
           </View>}
         </Animated.View>
       </View>

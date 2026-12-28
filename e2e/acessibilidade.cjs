@@ -10,7 +10,7 @@ const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'),'utf8');
   await p.goto('http://localhost:8099/login'); await p.waitForTimeout(3000); await run('login');
   await p.getByLabel('CPF ou CNPJ').fill('52998224725'); await p.getByRole('textbox',{name:'Senha'}).fill('senha1234');
   await p.getByRole('button',{name:'Entrar'}).click(); await p.waitForTimeout(3500); await run('home');
-  for (const [u,n] of [['/agente/novo','novo'],['/agentes','agentes'],['/registros','registros'],['/relatorios','relatorios'],['/conta','conta']]) { await p.goto('http://localhost:8099'+u); await p.waitForTimeout(3000); await run(n); }
+  for (const [u,n] of [['/radar','radar'],['/iris','iris'],['/agenda','agenda'],['/conta','conta']]) { await p.goto('http://localhost:8099'+u); await p.waitForTimeout(3000); await run(n); }
   await ctx.close(); }
   await b.close();
 })();

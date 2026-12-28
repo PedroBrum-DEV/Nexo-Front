@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useState, type ReactNode } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useState, type ReactNode } from 'react';
 import { useRef } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, FadeOut, interpolateColor, useAnimatedProps, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
@@ -9,6 +9,7 @@ import { COMPACT, color, font, getScheme, radius, space, themed, TOUCH, type, ty
 import { initials } from '../lib/format';
 import { useLayout } from '../lib/layout';
 import { useTheme } from '../lib/ThemeContext';
+import { useAutofillSync } from '../lib/field';
 
 // ---------- háptico: nunca é o único feedback, e não existe na web ----------
 const hx = (fn: () => Promise<void>) => { if (Platform.OS !== 'web') fn().catch(() => {}); };
@@ -26,7 +27,7 @@ const WEIGHT: Record<string, string> = { '400': font.regular, normal: font.regul
 export function T({ v = 'body', c = 'ink', num, style, children, ...rest }: TProps) { useTheme();
   const flat = StyleSheet.flatten(style) as TextStyle | undefined;
   let fix: TextStyle | null = null;
-  if (flat?.fontWeight && !flat.fontFamily && type[v].fontFamily !== font.serif) fix = { fontFamily: WEIGHT[String(flat.fontWeight)] ?? type[v].fontFamily, fontWeight: undefined };
+  if (flat?.fontWeight && !flat.fontFamily) fix = { fontFamily: WEIGHT[String(flat.fontWeight)] ?? type[v].fontFamily, fontWeight: undefined };
   return <Text {...rest} style={[type[v], { color: color[c] }, num && { fontVariant: ['tabular-nums'] }, flat, fix]}>{children}</Text>;
 }
 
@@ -59,7 +60,7 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
   useTheme();
   const [down, setDown] = useState(false);
   const off = disabled || loading;
-  const bg = variant === 'primary' ? (down ? color.primaryPressed : color.primary) : variant === 'gold' ? (down ? color.goldDeep : color.gold) : variant === 'danger' ? color.danger : down ? color.subtle : variant === 'secondary' ? color.subtle : 'transparent';
+  const bg = variant === 'primary' ? (down ? color.primaryPressed : color.primary) : variant === 'gold' ? (down ? '#D09F33' : '#E8B84C') : variant === 'danger' ? color.danger : down ? color.subtle : variant === 'secondary' ? color.subtle : 'transparent';
   const fg: ColorName = variant === 'gold' ? 'onGold' : variant === 'primary' || variant === 'danger' ? 'onPrimary' : variant === 'ghost' ? 'deep' : 'ink';
   return (
     <Tap
@@ -79,12 +80,15 @@ type FieldProps = TextInputProps & { label: string; error?: string; hint?: strin
 export const TextField = forwardRef<InputRef, FieldProps>(function TextField({ label, error, hint, right, style, onFocus, onBlur, multiline, ...p }, ref) {
   useTheme();
   const [focus, setFocus] = useState(false);
+  const input = useRef<InputRef>(null);
+  useImperativeHandle(ref, () => input.current as InputRef, []);
+  useAutofillSync(input, p.value, p.onChangeText);
   return (
     <View style={{ gap: 6 }}>
       <T v="label">{label}</T>
       <View style={[s.input, multiline && { alignItems: 'flex-start' }, focus && { borderColor: color.primary }, !!error && { borderColor: color.danger }]}>
         <TextInput
-          ref={ref} {...p} multiline={multiline} accessibilityLabel={label}
+          ref={input} {...p} multiline={multiline} accessibilityLabel={label}
           placeholderTextColor={color.placeholder} selectionColor={color.primary} cursorColor={color.primary}
           onFocus={(e) => { setFocus(true); onFocus?.(e); }} onBlur={(e) => { setFocus(false); onBlur?.(e); }}
           style={[s.inputText, multiline && { minHeight: 140, textAlignVertical: 'top', paddingTop: 12 }, style]}
@@ -275,7 +279,7 @@ const s = themed(() => StyleSheet.create({
   btn: { minHeight: TOUCH, paddingHorizontal: 20, borderRadius: radius.md, borderWidth: 1, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   btnSmall: { minHeight: 44, paddingHorizontal: 16 },
   input: { minHeight: TOUCH, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.subtle, flexDirection: 'row', alignItems: 'center', paddingLeft: 14 },
-  inputText: { flex: 1, minHeight: TOUCH - 3, paddingRight: 14, fontSize: 16, lineHeight: 22, color: color.ink, fontFamily: font.medium, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
+  inputText: { minWidth: 0, flex: 1, minHeight: TOUCH - 3, paddingRight: 14, fontSize: 16, lineHeight: 22, color: color.ink, fontFamily: font.medium, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
   eye: { width: TOUCH, height: TOUCH - 3, alignItems: 'center', justifyContent: 'center' },
   seg: { flexDirection: 'row', backgroundColor: color.subtle, borderRadius: radius.md, padding: 3, gap: 2 },
   segItem: { flex: 1, minHeight: 42, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
@@ -288,14 +292,15 @@ const s = themed(() => StyleSheet.create({
 
 // ---------- movimento (curto e só onde ajuda a entender o que apareceu) ----------
 // Entrada discreta: cada bloco sobe 12 px e aparece em 480 ms; 60 ms entre um e outro.
+// hold: espera (a abertura ainda está na tela). slow: entrada calma, usada depois da abertura.
 // Só anima opacidade e transform (sem "layout animation"): no navegador esse recurso deixava os blocos em position:absolute.
-export function Reveal({ i = 0, children, style }: { i?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function Reveal({ i = 0, children, style, hold, slow }: { i?: number; hold?: boolean; slow?: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const reduced = useReducedMotion();
   const p = useSharedValue(reduced ? 1 : 0);
   useEffect(() => {
-    if (!reduced) p.set(withDelay(Math.min(i, 8) * 60, withTiming(1, { duration: 480, easing: Easing.bezier(0.16, 1, 0.3, 1) })));
-  }, [reduced, i, p]);
-  const a = useAnimatedStyle(() => ({ opacity: p.get(), transform: [{ translateY: (1 - p.get()) * 12 }] }));
+    if (!reduced && !hold) p.set(withDelay(slow ? i * 150 : Math.min(i, 8) * 60, withTiming(1, { duration: slow ? 1300 : 480, easing: slow ? Easing.bezier(0.22, 0.8, 0.26, 1) : Easing.bezier(0.16, 1, 0.3, 1) })));
+  }, [reduced, i, p, hold, slow]);
+  const a = useAnimatedStyle(() => ({ opacity: p.get(), transform: [{ translateY: (1 - p.get()) * (slow ? 30 : 12) }] }), [slow]);
   return <Animated.View style={[style, a]}>{children}</Animated.View>;
 }
 

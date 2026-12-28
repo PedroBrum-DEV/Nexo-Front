@@ -6,7 +6,7 @@ import { router } from 'expo-router';
 import { live, remote, setOnUnauthorized, setSessionToken } from './api';
 import { shouldRefresh } from './jwt';
 import { readJSON, storage } from './storage';
-import { clean, docType } from './validators';
+import { clean, docType, type QuickForm } from './validators';
 import { deviceName } from './device';
 import { profileKey, sessionsKey, workspaceKey } from './keys';
 
@@ -14,7 +14,7 @@ import { profileKey, sessionsKey, workspaceKey } from './keys';
 //  - Com API (EXPO_PUBLIC_API_URL): POST /api/auth/register e /api/auth/login devolvem { token, user }.
 //  - Demonstração (sem API): as contas ficam neste aparelho, só para testar as telas.
 //    NÃO é segurança de verdade: em produção a senha é verificada no servidor.
-export type User = { type: 'cpf' | 'cnpj'; document: string; name: string; company?: string; email?: string; avatar?: AvatarChoice; features?: { radar?: boolean } };
+export type User = { type: 'cpf' | 'cnpj' | 'email'; document: string; name: string; company?: string; email?: string; avatar?: AvatarChoice; features?: { radar?: boolean } };
 type Session = { token: string | null; user: User; sid?: string };
 export type SessionInfo = { id: string; device: string; createdAt: string; lastSeen: string; current: boolean };
 type Account = User & { birthDate: string; salt: string; hash: string };
@@ -25,7 +25,7 @@ export type ResetRequest = { maskedEmail?: string; demoCode?: string };
 
 // Foto de perfil: foto enviada (guardada reduzida, como data URI) ou um dos avatares prontos.
 export type AvatarChoice = { kind: 'photo'; uri: string } | { kind: 'preset'; id: string } | null;
-type Ctx = { user: User | null; ready: boolean; avatar: AvatarChoice; register: (f: RegisterInput) => Promise<void>; login: (doc: string, pw: string) => Promise<void>; logout: () => void; setAvatar: (a: AvatarChoice) => Promise<void>; changePassword: (current: string, next: string) => Promise<void>; listSessions: () => Promise<SessionInfo[]>; revokeSession: (id: string) => Promise<void>; revokeOthers: () => Promise<void>; revokeAll: () => Promise<void>; deleteAccount: (password: string) => Promise<void>; requestReset: (email: string) => Promise<ResetRequest>; verifyReset: (email: string, code: string) => Promise<string>; resetPassword: (email: string, token: string, next: string) => Promise<void> };
+type Ctx = { user: User | null; ready: boolean; avatar: AvatarChoice; register: (f: RegisterInput) => Promise<void>; registerEmail: (f: QuickForm) => Promise<void>; login: (doc: string, pw: string) => Promise<void>; logout: () => void; setAvatar: (a: AvatarChoice) => Promise<void>; changePassword: (current: string, next: string) => Promise<void>; listSessions: () => Promise<SessionInfo[]>; revokeSession: (id: string) => Promise<void>; revokeOthers: () => Promise<void>; revokeAll: () => Promise<void>; deleteAccount: (password: string) => Promise<void>; requestReset: (email: string) => Promise<ResetRequest>; verifyReset: (email: string, code: string) => Promise<string>; resetPassword: (email: string, token: string, next: string) => Promise<void> };
 const AuthCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useAuth = () => useContext(AuthCtx);
 
@@ -134,11 +134,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await start({ token: null, user: publicUser(acc) });
   };
 
+  // Conta só com e-mail: o servidor cria um identificador interno no lugar do CPF/CNPJ
+  const registerEmail = async (f: QuickForm) => {
+    const body = { device: deviceName(), type: 'email' as const, name: f.name.trim(), email: normEmail(f.email), password: f.password, adult: f.adult };
+    if (live) return start(await remote.register(body));
+    const accounts = await readJSON<Record<string, Account>>(ACCOUNTS, {});
+    if (findByEmail(accounts, body.email)) throw new Error('Já existe uma conta com este e-mail. Entre ou recupere a senha.');
+    const salt = Crypto.randomUUID(), document = `U${clean(Crypto.randomUUID()).slice(0, 23)}`;
+    const acc: Account = { type: 'email', document, name: body.name, email: body.email, birthDate: '', salt, hash: await hash(f.password, salt) };
+    await storage.set(ACCOUNTS, JSON.stringify({ ...accounts, [document]: acc }));
+    await start({ token: null, user: publicUser(acc) });
+  };
+
   const login = async (rawDoc: string, password: string) => {
-    const document = clean(rawDoc);
+    const document = rawDoc.includes('@') ? normEmail(rawDoc) : clean(rawDoc);
     if (live) return start(await remote.login({ document, type: docType(document), password, device: deviceName() }));
-    const acc = (await readJSON<Record<string, Account>>(ACCOUNTS, {}))[document];
-    if (!acc || (await hash(password, acc.salt)) !== acc.hash) throw new Error('CPF/CNPJ ou senha incorretos.');
+    const accounts = await readJSON<Record<string, Account>>(ACCOUNTS, {});
+    const acc = document.includes('@') ? findByEmail(accounts, document) : accounts[document];
+    if (!acc || (await hash(password, acc.salt)) !== acc.hash) throw new Error('CPF/CNPJ, e-mail ou senha incorretos.');
     await start({ token: null, user: publicUser(acc) });
   };
 
@@ -246,5 +259,5 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     delete resets[acc.document]; await storage.set(RESETS, JSON.stringify(resets)); // o código vale uma vez só
   };
 
-  return <AuthCtx.Provider value={{ user: session?.user ?? null, ready, avatar, register, login, logout, setAvatar, changePassword, listSessions, revokeSession, revokeOthers, revokeAll, deleteAccount, requestReset, verifyReset, resetPassword }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ user: session?.user ?? null, ready, avatar, register, registerEmail, login, logout, setAvatar, changePassword, listSessions, revokeSession, revokeOthers, revokeAll, deleteAccount, requestReset, verifyReset, resetPassword }}>{children}</AuthCtx.Provider>;
 }
