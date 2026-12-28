@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { font } from '../lib/theme';
+import { byTab } from '../lib/transition';
 
 const GOLD = '#E8B84C', BLUE = '#5EA8F0', C = 100, HEADING = 38; // HEADING: para onde a agulha aponta
 const at = (deg: number, r: number) => { const a = ((deg - 90) * Math.PI) / 180; return `${(C + r * Math.cos(a)).toFixed(2)} ${(C + r * Math.sin(a)).toFixed(2)}`; };
@@ -13,15 +14,17 @@ const point = (deg: number, r: number, waist: number) => ({ a: `M${C} ${C} L${at
 // Bússola em fios dourados. A agulha gira até achar o rumo e depois balança de leve; quem pede menos movimento vê a agulha parada.
 export default function Compass({ size, style }: { size: number; style?: StyleProp<ViewStyle> }) {
   const reduced = useReducedMotion();
-  const r = useSharedValue(reduced ? HEADING : HEADING - 130);
+  const calm = useRef(byTab()).current; // troca de aba: a agulha já está no rumo
+  const r = useSharedValue(reduced || calm ? HEADING : HEADING - 130);
   useEffect(() => {
     if (reduced) return;
     const ease = Easing.inOut(Easing.sin);
+    if (calm) { r.set(withRepeat(withSequence(withTiming(HEADING + 4, { duration: 1800, easing: ease }), withTiming(HEADING - 4, { duration: 3600, easing: ease }), withTiming(HEADING, { duration: 1800, easing: ease })), -1)); return; }
     r.set(withDelay(300, withSequence(
       withTiming(HEADING + 16, { duration: 1500, easing: Easing.out(Easing.cubic) }), withTiming(HEADING - 8, { duration: 900, easing: ease }), withTiming(HEADING + 4, { duration: 900, easing: ease }),
       withRepeat(withTiming(HEADING - 4, { duration: 3600, easing: ease }), -1, true),
     )));
-  }, [reduced, r]);
+  }, [reduced, calm, r]);
   const turn = useAnimatedStyle(() => ({ transform: [{ rotate: `${r.get()}deg` }] }));
   return (
     <View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" style={[{ width: size, height: size }, style]}>

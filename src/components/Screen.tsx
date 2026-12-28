@@ -64,7 +64,7 @@ export function Screen({ title, right, children, footer, back, scroll = true, on
       {scroll ? (
         <ScrollView ref={list} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={!chat} onContentSizeChange={chat ? () => list.current?.scrollToEnd({ animated: false }) : undefined}
           contentContainerStyle={{ flexGrow: 1, justifyContent: center && wide ? 'center' : 'flex-start', padding: pad, paddingTop: bar ? 10 : back ? 4 : wide ? 36 : 12, paddingBottom: (footer || tabbed ? 24 : insets.bottom + 24) + (wide ? 24 : 0) }}>
-          <View key={`${replay}-${scheme}`} style={col}>{body}</View>
+          <View key={replay} style={col}>{body}</View>
         </ScrollView>
       ) : <View style={{ flex: 1, padding: pad }}><View style={col}>{body}</View></View>}
       {footer && (

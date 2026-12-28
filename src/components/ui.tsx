@@ -6,6 +6,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { COMPACT, color, font, getScheme, radius, space, themed, TOUCH, type, type ColorName, type TypeName } from '../lib/theme';
+import { byTab } from '../lib/transition';
 import { initials } from '../lib/format';
 import { useLayout } from '../lib/layout';
 import { useTheme } from '../lib/ThemeContext';
@@ -292,15 +293,16 @@ const s = themed(() => StyleSheet.create({
 
 // ---------- movimento (curto e só onde ajuda a entender o que apareceu) ----------
 // Entrada discreta: cada bloco sobe 12 px e aparece em 480 ms; 60 ms entre um e outro.
-// hold: espera (a abertura ainda está na tela). slow: entrada calma, usada depois da abertura.
+// hold: espera (a abertura ainda está na tela). slow: surge do nada, parado no lugar; usada depois da abertura.
 // Só anima opacidade e transform (sem "layout animation"): no navegador esse recurso deixava os blocos em position:absolute.
 export function Reveal({ i = 0, children, style, hold, slow }: { i?: number; hold?: boolean; slow?: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const reduced = useReducedMotion();
-  const p = useSharedValue(reduced ? 1 : 0);
+  const skip = useRef(byTab()).current; // chegou por troca de aba: a passagem já anima a tela
+  const p = useSharedValue(reduced || skip ? 1 : 0);
   useEffect(() => {
-    if (!reduced && !hold) p.set(withDelay(slow ? i * 150 : Math.min(i, 8) * 60, withTiming(1, { duration: slow ? 1300 : 480, easing: slow ? Easing.bezier(0.22, 0.8, 0.26, 1) : Easing.bezier(0.16, 1, 0.3, 1) })));
-  }, [reduced, i, p, hold, slow]);
-  const a = useAnimatedStyle(() => ({ opacity: p.get(), transform: [{ translateY: (1 - p.get()) * (slow ? 30 : 12) }] }), [slow]);
+    if (!reduced && !skip && !hold) p.set(withDelay(slow ? i * 150 : Math.min(i, 8) * 60, withTiming(1, { duration: slow ? 1300 : 480, easing: slow ? Easing.bezier(0.22, 0.8, 0.26, 1) : Easing.bezier(0.16, 1, 0.3, 1) })));
+  }, [reduced, skip, i, p, hold, slow]);
+  const a = useAnimatedStyle(() => ({ opacity: p.get(), transform: [{ translateY: slow ? 0 : (1 - p.get()) * 12 }, { scale: slow ? 0.97 + 0.03 * p.get() : 1 }], ...(slow && Platform.OS === 'web' ? { filter: p.get() > 0.995 ? 'none' : `blur(${(12 * (1 - p.get())).toFixed(2)}px)` } : null) }) as ViewStyle, [slow]);
   return <Animated.View style={[style, a]}>{children}</Animated.View>;
 }
 

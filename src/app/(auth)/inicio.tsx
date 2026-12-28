@@ -1,22 +1,23 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform, StyleSheet, TextInput, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Platform, StyleSheet, TextInput, useWindowDimensions, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { live, remote } from '../../lib/api';
 import { useLayout } from '../../lib/layout';
-import { PLANS, priceLine, usable, type Billing, type PlanInfo } from '../../lib/plans';
+import { PLANS, priceLine, reais, usable, type Billing, type PlanInfo } from '../../lib/plans';
+import { pageShift } from '../../lib/transition';
 import { useIntro } from '../../lib/intro';
 import { keepRequest } from '../../lib/pedido';
 import { color, font, radius } from '../../lib/theme';
 import { useTheme } from '../../lib/ThemeContext';
 import CityMap from '../../components/CityMap';
-import OnScroll, { ScrollCtx, type Box } from '../../components/OnScroll';
+import OnScroll, { Appear, ScrollCtx, Words, type Box } from '../../components/OnScroll';
 import { Logo } from '../../components/Logo';
 import ThemeToggle from '../../components/ThemeToggle';
-import { Button, Icon, LinkButton, Pill, Reveal, Segmented, T, Tap } from '../../components/ui';
+import { Button, Icon, LinkButton, Pill, Reveal, Segmented, T, Tap, useCountUp } from '../../components/ui';
 
 // Página de vendas (/inicio). O texto descreve o que o Nexo faz hoje: se o produto mudar, mude aqui também.
 const FEATURES = [
@@ -52,45 +53,46 @@ function H({ children }: { children: ReactNode }) {
 
 // ---------- uma amostra de cada funcionalidade (empresas fictícias) ----------
 const FOUND: [string, string, boolean][] = [['Academia Corpo Leve', 'Último post há 94 dias', true], ['Studio Move', 'Último post há 71 dias', true], ['Fit Batel', 'Não achei o Instagram', false]];
-function Demo({ of }: { of: Feature['key'] }) {
+function Demo({ of, on }: { of: Feature['key']; on: boolean }) {
+  const step = (i: number, node: ReactNode, style?: StyleProp<ViewStyle>) => <Appear key={`${of}-${i}`} on={on} delay={300 + i * 260} style={style}>{node}</Appear>;
   if (of === 'radar') return (
     <View style={{ gap: 14 }}>
-      <View style={{ backgroundColor: color.bg, borderRadius: 14, padding: 16, gap: 4 }}><T v="small" c="muted">Que empresas você procura?</T><T v="title">Academias com Instagram parado</T></View>
-      <View>{FOUND.map(([n, why, ok], i) => (
-        <View key={n} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, borderTopWidth: i ? 1 : 0, borderTopColor: color.borderHover }}>
+      {step(0, <View style={{ backgroundColor: color.bg, borderRadius: 14, padding: 16, gap: 4 }}><T v="small" c="muted">Que empresas você procura?</T><T v="title">Academias com Instagram parado</T></View>)}
+      <View>{FOUND.map(([n, why, ok], i) => step(i + 1,
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, borderTopWidth: i ? 1 : 0, borderTopColor: color.borderHover }}>
           <View style={{ flex: 1 }}><T v="label" style={{ fontSize: 15 }}>{n}</T><T v="small" c="muted">{why}</T></View>
           <Pill tone={ok ? 'green' : 'gold'}>{ok ? 'Combina' : 'Conferir'}</Pill>
-        </View>
+        </View>,
       ))}</View>
     </View>
   );
   if (of === 'iris') return (
     <View style={{ gap: 12 }}>
-      <View style={{ alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: color.primary, borderRadius: 18, borderBottomRightRadius: 5, paddingHorizontal: 16, paddingVertical: 12 }}><T c="onPrimary">Estude a Studio Move e escreva uma abordagem</T></View>
-      <View style={{ alignSelf: 'flex-start', maxWidth: '92%', backgroundColor: color.bg, borderRadius: 18, borderBottomLeftRadius: 5, paddingHorizontal: 16, paddingVertical: 14, gap: 8 }}>
+      {step(0, <View style={{ backgroundColor: color.primary, borderRadius: 18, borderBottomRightRadius: 5, paddingHorizontal: 16, paddingVertical: 12 }}><T c="onPrimary">Estude a Studio Move e escreva uma abordagem</T></View>, { alignSelf: 'flex-end', maxWidth: '85%' })}
+      {step(2, <View style={{ backgroundColor: color.bg, borderRadius: 18, borderBottomLeftRadius: 5, paddingHorizontal: 16, paddingVertical: 14, gap: 8 }}>
         <T>Ela abriu uma turma de pilates e não divulgou no Instagram. Vi no site da empresa.</T>
         <T>Sugestão: “Oi! Vi que vocês abriram uma turma de pilates. Posso mostrar uma ideia para divulgar?”</T>
-      </View>
+      </View>, { alignSelf: 'flex-start', maxWidth: '92%' })}
     </View>
   );
   if (of === 'documentos') return (
     <View style={{ backgroundColor: color.bg, borderRadius: 6, padding: 24, gap: 14 }}>
-      <T v="title">Contrato de prestação de serviços</T>
-      <T>Contratante: <T c="muted" style={{ textDecorationLine: 'line-through' }}>Padaria Sol Ltda</T> <T style={{ backgroundColor: color.goldSoft }} c="goldDeep"> Studio Move Ltda </T></T>
-      <T>CNPJ: <T c="muted" style={{ textDecorationLine: 'line-through' }}>11.222.333/0001-81</T> <T style={{ backgroundColor: color.goldSoft }} c="goldDeep"> [falta preencher] </T></T>
-      <T c="muted">Cláusula 1. O valor mensal é de R$ 500,00.</T>
+      {step(0, <T v="title">Contrato de prestação de serviços</T>)}
+      {step(1, <T>Contratante: <T c="muted" style={{ textDecorationLine: 'line-through' }}>Padaria Sol Ltda</T> <T style={{ backgroundColor: color.goldSoft }} c="goldDeep"> Studio Move Ltda </T></T>)}
+      {step(2, <T>CNPJ: <T c="muted" style={{ textDecorationLine: 'line-through' }}>11.222.333/0001-81</T> <T style={{ backgroundColor: color.goldSoft }} c="goldDeep"> [falta preencher] </T></T>)}
+      {step(3, <T c="muted">Cláusula 1. O valor mensal é de R$ 500,00.</T>)}
     </View>
   );
   return (
     <View style={{ gap: 14 }}>
       <T v="title">Terça, 5 de janeiro</T>
-      {([['14:00', null], ['15:00', 'Apresentação da proposta'], ['16:00', null]] as [string, string | null][]).map(([h, t]) => (
-        <View key={h} style={{ flexDirection: 'row', gap: 14, minHeight: t ? 74 : 34 }}>
+      {([['14:00', null], ['15:00', 'Apresentação da proposta'], ['16:00', null]] as [string, string | null][]).map(([h, t], i) => step(i + 1,
+        <View style={{ flexDirection: 'row', gap: 14, minHeight: t ? 74 : 34 }}>
           <T v="small" c="muted" num style={{ width: 42 }}>{h}</T>
           <View style={{ flex: 1, borderTopWidth: 1, borderTopColor: color.borderHover }}>
             {t ? <View style={{ backgroundColor: color.primary, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, marginTop: 4 }}><T v="label" c="onPrimary" style={{ fontSize: 15 }}>{t}</T><T v="small" c="onPrimary">Studio Move, com lembrete 30 min antes</T></View> : null}
           </View>
-        </View>
+        </View>,
       ))}
     </View>
   );
@@ -146,15 +148,17 @@ function Hero({ signup, onStart }: { signup: boolean; onStart: (ask: string) => 
 function Features() {
   const { wide } = useLayout();
   const [at, setAt] = useState(0);
+  const [on, setOn] = useState(false); // a amostra se monta quando aparece
+  const show = useCallback(() => setOn(true), []);
   const f = FEATURES[at]!;
-  const demo = <View accessible accessibilityRole="image" accessibilityLabel={`Exemplo de ${f.name}`} style={{ backgroundColor: color.soft, borderRadius: wide ? 32 : 22, padding: wide ? 44 : 18, minHeight: wide ? 420 : 300, justifyContent: 'center' }}><Reveal key={f.key} i={0}><Demo of={f.key} /></Reveal></View>;
+  const demo = <View accessible accessibilityRole="image" accessibilityLabel={`Exemplo de ${f.name}`} style={{ backgroundColor: color.soft, borderRadius: wide ? 32 : 22, padding: wide ? 44 : 18, minHeight: wide ? 420 : 300, justifyContent: 'center' }}><Demo key={f.key} of={f.key} on={on} /></View>;
   if (!wide) return (
     <View style={{ gap: 18 }}>
       <OnScroll><H>O que ele faz por você</H></OnScroll>
-      <View accessibilityRole="tablist" style={{ flexDirection: 'row', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: color.line }}>
+      <OnScroll><View accessibilityRole="tablist" style={{ flexDirection: 'row', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: color.line }}>
         {FEATURES.map((x, i) => <Tap key={x.key} onPress={() => setAt(i)} accessibilityRole="tab" accessibilityState={{ selected: i === at }} hitSlop={0} scale={0.98} style={{ minHeight: 46, justifyContent: 'center', borderBottomWidth: 2.5, borderBottomColor: i === at ? color.primary : 'transparent', marginBottom: -1 }}><T v="label" c={i === at ? 'primary' : 'muted'} style={{ fontSize: 15 }}>{x.name}</T></Tap>)}
-      </View>
-      <OnScroll>{demo}</OnScroll>
+      </View></OnScroll>
+      <OnScroll onEnter={show}>{demo}</OnScroll>
       <OnScroll><View style={{ gap: 6, minHeight: 116 }}><T v="title" style={{ fontSize: 19, lineHeight: 25 }}>{f.title}</T><T c="muted">{f.text}</T></View></OnScroll>
     </View>
   );
@@ -162,40 +166,53 @@ function Features() {
     <View style={{ gap: 40 }}>
       <OnScroll><H>O que ele faz por você</H></OnScroll>
       <View style={{ flexDirection: 'row', gap: 56, alignItems: 'center' }}>
-        <OnScroll from="esquerda" style={{ flex: 1 }}><View accessibilityRole="tablist">
+        <View style={{ flex: 1 }}><View accessibilityRole="tablist">
           {FEATURES.map((x, i) => (
-            <Tap key={x.key} onPress={() => setAt(i)} accessibilityRole="tab" accessibilityState={{ selected: i === at }} accessibilityLabel={x.name} hitSlop={0} scale={0.99} style={{ paddingVertical: 20, paddingLeft: 22, borderLeftWidth: 3, borderLeftColor: i === at ? color.primary : color.line, gap: 6 }}>
+            <OnScroll key={x.key} delay={i * 140}><Tap onPress={() => setAt(i)} accessibilityRole="tab" accessibilityState={{ selected: i === at }} accessibilityLabel={x.name} hitSlop={0} scale={0.99} style={{ paddingVertical: 20, paddingLeft: 22, borderLeftWidth: 3, borderLeftColor: i === at ? color.primary : color.line, gap: 6 }}>
               <T v="title" c={i === at ? 'primary' : 'muted'} style={i === at ? undefined : { fontSize: 22, lineHeight: 28 }}>{x.name}</T>
               {i === at ? <T v="title" style={{ fontSize: 24, lineHeight: 30, letterSpacing: -0.5 }}>{x.title}</T> : null}
               {i === at ? <T c="muted" style={{ fontSize: 17, lineHeight: 26 }}>{x.text}</T> : null}
-            </Tap>
+            </Tap></OnScroll>
           ))}
-        </View></OnScroll>
-        <OnScroll from="direita" style={{ flex: 1.15 }}>{demo}</OnScroll>
+        </View></View>
+        <OnScroll onEnter={show} style={{ flex: 1.15 }}>{demo}</OnScroll>
       </View>
     </View>
   );
 }
 
-function PlanCard({ p, billing, best, cta, onPress }: { p: PlanInfo; billing: Billing; best: boolean; cta: string; onPress: () => void }) {
+// O cartão surge no lugar; depois o preço conta até o valor e os itens surgem um a um. No computador ele se destaca sob o mouse.
+function PlanCard({ p, billing, best, cta, onPress, delay = 0 }: { p: PlanInfo; billing: Billing; best: boolean; cta: string; onPress: () => void; delay?: number }) {
   const { wide } = useLayout();
-  const { price, note } = priceLine(p, billing);
+  const reduced = useReducedMotion();
+  const [on, setOn] = useState(false);
+  const show = useCallback(() => setOn(true), []);
+  const { note } = priceLine(p, billing);
+  const cents = Math.round(billing === 'anual' ? p.yearCents / 12 : p.introCents);
+  const v = useCountUp(on ? cents : 0, 1500);
+  const price = reais(v === cents ? cents : Math.round(v / 100) * 100);
   const rows = ['Buscas no Radar e agenda', `${p.contactsPerDay} primeiros contatos por dia`, `${p.irisPerMonth.toLocaleString('pt-BR')} mensagens à Íris por mês`];
+  const over = useSharedValue(0);
+  const hover = (x: number) => { if (!reduced && wide) over.set(withSpring(x, { mass: 1, damping: 16, stiffness: 190 })); };
+  const lift = useAnimatedStyle(() => ({ transform: [{ translateY: -5 * over.get() }], shadowOpacity: 0.22 * over.get() }));
+  const card = { borderRadius: radius.xl, borderWidth: 1, borderColor: best ? color.primary : color.line, backgroundColor: best ? color.soft : color.bg, padding: 24, gap: 14, shadowColor: '#0A2A40', shadowRadius: 28, shadowOffset: { width: 0, height: 18 } } as const;
   return (
-    <View style={{ borderRadius: radius.lg, borderWidth: 1, borderColor: best ? color.primary : color.line, backgroundColor: best ? color.soft : color.bg, padding: 24, gap: 14 }}>
-      <T v="title" accessibilityRole="header">{p.name}</T>
-      <View style={{ gap: 4 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}><T v="money" style={{ fontSize: 42, lineHeight: 48, letterSpacing: -1.6 }}>{price}</T><T c="muted">por mês</T></View>
-        <T v="small" c="muted" style={{ minHeight: wide ? 40 : 0 }}>{note}</T>
-      </View>
-      <View>{rows.map((r) => <View key={r} style={{ flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 10, borderTopWidth: 1, borderTopColor: best ? color.borderHover : color.line }}><Icon name="check" size={16} c="primary" /><T style={{ flex: 1 }}>{r}</T></View>)}</View>
-      <Button label={cta} variant={best ? 'primary' : 'secondary'} onPress={onPress} hint={`Plano ${p.name}`} />
-    </View>
+    <OnScroll delay={delay} onEnter={show}>
+      <Animated.View onPointerEnter={() => hover(1)} onPointerLeave={() => hover(0)} style={[card, lift]}>
+        <T v="title" accessibilityRole="header">{p.name}</T>
+        <View style={{ gap: 4 }}>
+          <View accessible accessibilityLabel={`${reais(cents)} por mês`} style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}><T v="money" num style={{ fontSize: 42, lineHeight: 48, letterSpacing: -1.6 }}>{price}</T><T c="muted">por mês</T></View>
+          <T v="small" c="muted" style={{ minHeight: wide ? 40 : 0 }}>{note}</T>
+        </View>
+        <View>{rows.map((r, i) => <Appear key={p.id + i} on={on} delay={delay + 650 + i * 200}><View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', paddingVertical: 10, borderTopWidth: 1, borderTopColor: best ? color.borderHover : color.line }}><Icon name="check" size={16} c="primary" /><T style={{ flex: 1 }}>{r}</T></View></Appear>)}</View>
+        <Appear on={on} delay={delay + 1300}><Button label={cta} variant={best ? 'primary' : 'secondary'} onPress={onPress} hint={`Plano ${p.name}`} /></Appear>
+      </Animated.View>
+    </OnScroll>
   );
 }
 
 export default function Inicio() {
-  const { scheme } = useTheme();
+  useTheme(); // a página se redesenha ao trocar o tema
   const intro = useIntro();
   const { wide, width } = useLayout();
   const offset = useSharedValue(0);
@@ -219,13 +236,14 @@ export default function Inicio() {
     remote.signup().then((r) => setSignup(r.open)).catch(() => {}); // API antiga ou dormindo: deixa a tela de cadastro responder
   }, []);
   const cta = signup ? 'Criar conta' : 'Entrar';
-  const go = () => router.push(signup ? '/cadastro' : '/login');
+  const enter = (to: '/login' | '/cadastro') => pageShift(() => router.push(to), to);
+  const go = () => enter(signup ? '/cadastro' : '/login');
 
   return (
     <View style={{ flex: 1, backgroundColor: color.navy, paddingTop: insets.top }}>
       <StatusBar style="light" />
       <ScrollCtx.Provider value={{ y: offset, content, height: total }}>
-      <Animated.ScrollView ref={scroll} key={scheme} onScroll={onScroll} scrollEventThrottle={16} onContentSizeChange={(_w, h) => setTotal(h)} contentContainerStyle={{ backgroundColor: color.page }}>
+      <Animated.ScrollView ref={scroll} onScroll={onScroll} scrollEventThrottle={16} onContentSizeChange={(_w, h) => setTotal(h)} contentContainerStyle={{ backgroundColor: color.page }}>
       <View ref={content} collapsable={false} style={{ overflow: 'hidden', paddingBottom: wide ? 0 : 76 }}>
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, paddingHorizontal: wide ? 40 : 18, paddingVertical: wide ? 14 : 8 }}>
           <View style={{ width: '100%', maxWidth: 1120, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: wide ? 24 : 10 }}>
@@ -234,7 +252,7 @@ export default function Inicio() {
             {wide && <LinkButton label="Funcionalidades" c="onNavy" onPress={() => scroll.current?.scrollTo({ y: featY.current, animated: true })} />}
             {wide && <LinkButton label="Planos" c="onNavy" onPress={() => scroll.current?.scrollTo({ y: plansY.current, animated: true })} />}
             <ThemeToggle onNavy />
-            <LinkButton label="Entrar" c="onNavy" onPress={() => router.push('/login')} />
+            <LinkButton label="Entrar" c="onNavy" onPress={() => enter('/login')} />
             </Reveal>
           </View>
         </View>
@@ -242,7 +260,8 @@ export default function Inicio() {
         <Hero signup={signup} onStart={(ask) => { keepRequest(ask); go(); }} />
 
         <Band bg={color.bg}>
-          <OnScroll><Reveal hold={intro.phase !== 'done'} slow i={12}><T style={{ fontFamily: font.semibold, fontSize: wide ? 40 : 25, lineHeight: wide ? 50 : 33, letterSpacing: wide ? -1.3 : -0.7, maxWidth: 940 }}>O Nexo é o app de quem vende para outras empresas. Ele encontra o cliente, estuda e prepara a primeira conversa. <T c="muted" style={{ fontFamily: font.semibold, fontSize: wide ? 40 : 25, lineHeight: wide ? 50 : 33, letterSpacing: wide ? -1.3 : -0.7 }}>Você lê, ajusta e envia pelo seu WhatsApp.</T></T></Reveal></OnScroll>
+          <View style={{ maxWidth: 940 }}><Words gap={wide ? 10 : 6} style={{ fontFamily: font.semibold, fontSize: wide ? 40 : 25, lineHeight: wide ? 50 : 33, letterSpacing: wide ? -1.3 : -0.7 }}
+            parts={[{ text: 'O Nexo é o app de quem vende para outras empresas. Ele encontra o cliente, estuda e prepara a primeira conversa.', color: color.ink }, { text: 'Você lê, ajusta e envia pelo seu WhatsApp.', color: color.primary }]} /></View>
         </Band>
 
         <Band bg={color.page} onLayout={(e) => { featY.current = e.nativeEvent.layout.y; }}><Features /></Band>
@@ -253,24 +272,24 @@ export default function Inicio() {
             <T c="muted">Todos têm todos os recursos. O que muda é o limite.</T>
             <View style={{ maxWidth: 380 }}><Segmented value={billing} onChange={setBilling} options={[['mensal', 'Mensal'], ['anual', 'Anual, 25% menos']]} /></View>
           </View></OnScroll>
-          {wide ? <View style={{ flexDirection: 'row', gap: 18 }}>{plans.map((p, i) => <OnScroll key={p.id} style={{ flex: wide ? 1 : undefined }}><PlanCard p={p} billing={billing} best={i === 1} cta={cta} onPress={go} /></OnScroll>)}</View> : (
+          {wide ? <View style={{ flexDirection: 'row', gap: 18 }}>{plans.map((p, i) => <View key={p.id} style={{ flex: 1 }}><PlanCard p={p} billing={billing} best={i === 1} cta={cta} onPress={go} delay={i * 220} /></View>)}</View> : (
             <View style={{ gap: 14 }}>
               <Segmented value={plans[pick]?.id ?? ''} onChange={(id) => setPick(plans.findIndex((p) => p.id === id))} options={plans.map((p): [string, string] => [p.id, p.name])} />
-              {plans[pick] ? <OnScroll><PlanCard p={plans[pick]!} billing={billing} best cta={cta} onPress={go} /></OnScroll> : null}
+              {plans[pick] ? <PlanCard p={plans[pick]!} billing={billing} best cta={cta} onPress={go} /> : null}
             </View>
           )}
         </Band>
 
         <Band bg={color.page}>
           <OnScroll><H>Antes de começar</H></OnScroll>
-          <OnScroll style={{ marginTop: 20 }}>
+          <View style={{ marginTop: 20 }}>
             {FAQ.map(([q, a], i) => (
-              <View key={q} style={{ borderTopWidth: 1, borderTopColor: color.line }}>
+              <OnScroll key={q} delay={i * 90}><View style={{ borderTopWidth: 1, borderTopColor: color.line }}>
                 <Tap onPress={() => setOpen(open === i ? null : i)} accessibilityRole="button" accessibilityState={{ expanded: open === i }} scale={1} style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12 }}><T v="label" style={{ flex: 1, fontSize: 16 }}>{q}</T><Icon name={open === i ? 'minus' : 'plus'} size={18} c="muted" /></Tap>
                 {open === i ? <T c="muted" style={{ paddingBottom: 16, maxWidth: 720 }}>{a}</T> : null}
-              </View>
+              </View></OnScroll>
             ))}
-          </OnScroll>
+          </View>
         </Band>
       </View>
       </Animated.ScrollView>
