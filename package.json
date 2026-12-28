@@ -41,11 +41,13 @@
     "vitest": "^2.1.9"
   },
   "scripts": {
+    "prestart": "node scripts/limpar-antigos.cjs",
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
+    "preexport:web": "node scripts/limpar-antigos.cjs",
     "export:web": "expo export --platform web",
     "test": "vitest run"
   },
