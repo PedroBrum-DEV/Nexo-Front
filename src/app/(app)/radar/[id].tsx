@@ -1,23 +1,27 @@
 import { useCallback, useRef, useState } from 'react';
 import { Linking, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { live, remote } from '../../../lib/api';
+import { live, planLimit, remote } from '../../../lib/api';
+import { usePlan } from '../../../lib/plan';
 import { ASK_COMPANY } from '../../../lib/iris';
 import { openChat, toTab } from '../../../lib/nav';
 import { useApp } from '../../../lib/store';
 import { useTheme } from '../../../lib/ThemeContext';
 import { useLayout } from '../../../lib/layout';
+import { isFull, meterOf } from '../../../lib/plans';
 import { fmtPhone } from '../../../lib/format';
 import { color } from '../../../lib/theme';
 import { MATCH_LABEL, SITE_LABEL, STATUS_LABEL, alreadySent, blocker, ratingText, waLink, when, type Prospect, type RadarOverview } from '../../../lib/radar';
 import { Button, Card, Chip, Divider, Empty, ErrorState, ErrorText, Icon, LinkButton, Pill, Reveal, SectionTitle, Segmented, Skeleton, T, TextField } from '../../../components/ui';
 import CompanyLogo from '../../../components/CompanyLogo';
+import { LimitNote } from '../../../components/PlanParts';
 import { Screen } from '../../../components/Screen';
 
 export default function Empresa() {
   useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { say } = useApp();
+  const { plan, reload } = usePlan();
   const { wide } = useLayout();
   const [p, setP] = useState<Prospect | null>(null);
   const [allIssues, setAllIssues] = useState(false);
@@ -52,7 +56,8 @@ export default function Empresa() {
   const run = async (key: string, fn: () => Promise<Prospect | unknown>, ok?: string) => {
     setBusy(key); setErr('');
     try { const r = await fn(); if (r && typeof r === 'object' && 'id' in (r as object)) { setP(r as Prospect); synced.current = 0; } if (ok) say(ok); await load(); }
-    catch (e) { setErr((e as Error).message); }
+    catch (e) { if (!planLimit(e) || key === 'iris') setErr((e as Error).message); }
+    if (key === 'send' || key === 'iris' || key === 'undo') reload();
     setBusy(null);
   };
 
@@ -133,8 +138,9 @@ export default function Empresa() {
       {dirtyMsg && <Button label="Salvar rascunho" variant="ghost" small full={false} loading={busy === 'msg'} onPress={() => run('msg', () => remote.prospectUpdate(p.id, { message: msg }), 'Rascunho salvo.')} />}
       <ErrorText>{err}</ErrorText>
       {wide ? null : phoneForm}
+      <LimitNote k="contatos" />
       <Button label="Abrir no WhatsApp" icon="send" disabled={!!stop} loading={busy === 'send'} onPress={send} hint="Abre o seu WhatsApp com a mensagem pronta" />
-      <T v="small" c={stop && msg.trim() ? 'goldDeep' : 'muted'}>{stop || `Vai do seu WhatsApp para ${fmtPhone(p.whatsapp)}. Você toca em enviar.`}</T>
+      {isFull(meterOf(plan, 'contatos')) ? null : <T v="small" c={stop && msg.trim() ? 'goldDeep' : 'muted'}>{stop || `Vai do seu WhatsApp para ${fmtPhone(p.whatsapp)}. Você toca em enviar.`}</T>}
     </Card>
   ) : null;
 

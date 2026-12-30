@@ -28,11 +28,11 @@ export default function Iris() {
   const list = <IrisList active={wide ? active : null} stamp={stamp} onOpen={(id) => openChat(id, null, wide)} onUse={(d) => openChat(active, d, wide)} />;
   if (!wide) return <Screen tabbed title="Íris">{list}</Screen>;
   return (
-    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: color.page }}>
-      <View style={{ width: 340, backgroundColor: color.bg, borderRightWidth: 1, borderRightColor: color.line }}>
-        <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 18, gap: 14 }}><T v="display" accessibilityRole="header" style={{ fontSize: 26, lineHeight: 32 }}>Conversas</T>{list}</ScrollView>
+    <View style={{ flex: 1, flexDirection: 'row', gap: 16, paddingHorizontal: 24, paddingBottom: 24, backgroundColor: color.page }}>
+      <View style={{ width: 360, borderRadius: 28, overflow: 'hidden', backgroundColor: color.bg }}>
+        <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 24, gap: 16 }}><T v="display" accessibilityRole="header" style={{ fontSize: 30, lineHeight: 34, letterSpacing: -1.2 }}>Conversas</T>{list}</ScrollView>
       </View>
-      <IrisChat key={active} company={active === 'geral' ? null : active} doc={doc ? { id: doc, title: titulo || 'Documento' } : null} onDocTaken={taken} onChange={changed} />
+      <View style={{ flex: 1, minWidth: 0, borderRadius: 28, overflow: 'hidden' }}><IrisChat key={active} company={active === 'geral' ? null : active} doc={doc ? { id: doc, title: titulo || 'Documento' } : null} onDocTaken={taken} onChange={changed} /></View>
     </View>
   );
 }

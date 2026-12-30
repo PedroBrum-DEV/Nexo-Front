@@ -1,177 +1,199 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Linking, Platform, ScrollView, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { live, remote } from '../../../lib/api';
-import { DAY, dayLabel, dmy, googleUrl, groupByDay, hhmm, icsFile, maskDate, maskTime, parseWhen, range, type Meeting } from '../../../lib/agenda';
+import { addDays, addMonths, calItems, dmy, googleUrl, hhmm, icsFile, itemsOn, longDay, monthDays, monthTitle, range, startOfDay, suggestTime, weekDays, ymd, type AgendaData, type CalItem, type Meeting } from '../../../lib/agenda';
 import { useAuth } from '../../../lib/auth';
-import { canSync, syncMeetings, type SyncResult } from '../../../lib/calendar';
+import { canSync, type SyncResult } from '../../../lib/calendar';
 import { saveFile } from '../../../lib/export';
 import { useLayout } from '../../../lib/layout';
 import { useApp } from '../../../lib/store';
-import { fetchMeetings, windowStart } from '../../../lib/sync';
+import { fetchMeetings, refreshCalendar } from '../../../lib/sync';
 import { useTheme } from '../../../lib/ThemeContext';
 import { color } from '../../../lib/theme';
-import CompanyPicker from '../../../components/CompanyPicker';
-import { Button, Card, Chip, Chips, Empty, ErrorState, ErrorText, Icon, LinkButton, Pill, Segmented, SectionTitle, Skeleton, T, Tap, TextField } from '../../../components/ui';
+import { DayRow, MonthGrid, MonthMini, WeekGrid } from '../../../components/Calendar';
+import MeetingForm, { blank, toDraft, type Draft } from '../../../components/MeetingForm';
+import { Button, Empty, ErrorState, Icon, LinkButton, Segmented, Skeleton, T, Tap } from '../../../components/ui';
 import { Screen } from '../../../components/Screen';
 
 const APPLE = typeof navigator !== 'undefined' && /iPhone|iPad|Macintosh/i.test(navigator.userAgent || '');
-/** Navegador: abre a reunião no Google Agenda ou, no iPhone, no Calendário. */
+/** Navegador sem o Google conectado: leva uma reunião por vez para o calendário da pessoa. */
 const addToPhone = (m: Meeting) => (APPLE ? saveFile('reuniao.ics', icsFile(m), 'text/calendar') : Linking.openURL(googleUrl(m)));
+const isLink = (s?: string | null) => /^https?:\/\/\S+$/i.test(s ?? '');
 
-type Draft = { id?: string; title: string; date: string; time: string; min: number; place: string; notes: string; companyId: string | null; company: string | null };
-const blank = (): Draft => ({ title: '', date: '', time: '', min: 60, place: '', notes: '', companyId: null, company: null });
+type Panel = { kind: 'day'; day: number } | { kind: 'item'; item: CalItem } | { kind: 'form'; draft: Draft } | { kind: 'google' } | null;
 
-function Form({ start, onClose, onSaved }: { start: Draft; onClose: () => void; onSaved: (m: Meeting) => void }) {
-  const { wide } = useLayout();
-  const [f, setF] = useState(start);
-  const [picking, setPicking] = useState(false);
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  const set = (p: Partial<Draft>) => { setF((x) => ({ ...x, ...p })); setErr(''); };
-  const days = useMemo(() => Array.from({ length: 6 }, (_, i) => Date.now() + i * DAY), []);
-  const save = async () => {
-    const at = parseWhen(f.date, f.time);
-    if (!f.title.trim()) return setErr('Diga o assunto da reunião.');
-    if (!at) return setErr('Confira o dia (05/01/2027) e a hora (14:30).');
-    setBusy(true);
-    const b = { title: f.title.trim(), start: at, durationMin: f.min, place: f.place.trim(), notes: f.notes.trim(), companyId: f.companyId };
-    try { onSaved(f.id ? await remote.meetingUpdate(f.id, b) : await remote.meetingCreate(b)); } catch (e) { setErr((e as Error).message); setBusy(false); }
-  };
-  if (picking) return <CompanyPicker none={['Sem empresa', 'Reunião avulsa']} onPick={(id, name) => { set({ companyId: id, company: id ? name : null }); setPicking(false); }} />;
+function Line({ icon, children }: { icon: React.ComponentProps<typeof Icon>['name']; children: ReactNode }) {
+  return <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}><View style={{ paddingTop: 2 }}><Icon name={icon} size={17} c="muted" /></View><View style={{ flex: 1, minWidth: 0 }}>{children}</View></View>;
+}
+
+function Detail({ i, connected, onEdit, onCancel }: { i: CalItem; connected: boolean; onEdit: () => void; onCancel: () => void }) {
+  const m = i.meeting, e = i.event, place = m ? m.place : e?.place, join = isLink(m?.place) ? m!.place! : e?.meet ?? null, past = i.end < Date.now();
   return (
-    <Card style={{ gap: 14 }}>
-      <SectionTitle>{f.id ? 'Editar reunião' : 'Nova reunião'}</SectionTitle>
-      <TextField label="Assunto" value={f.title} onChangeText={(title) => set({ title })} placeholder="Ex.: apresentação da proposta" maxLength={120} />
-      <Tap onPress={() => setPicking(true)} accessibilityRole="button" accessibilityLabel={`Empresa: ${f.company ?? 'nenhuma'}. Trocar`} scale={0.99} style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, borderRadius: 12, backgroundColor: color.subtle }}>
-        <Icon name="briefcase" size={18} c="muted" /><T v="label" numberOfLines={1} style={{ flex: 1 }}>{f.company ?? 'Escolher a empresa (opcional)'}</T><Icon name="chevron-right" size={18} c="muted" />
-      </Tap>
-      <Chips>{days.map((d) => <Chip key={d} label={dayLabel(d)} on={f.date === dmy(d)} onPress={() => set({ date: dmy(d) })} />)}</Chips>
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <View style={{ flex: 1.4 }}><TextField label="Dia" value={f.date} onChangeText={(v) => set({ date: maskDate(v) })} placeholder="DD/MM/AAAA" keyboardType="number-pad" maxLength={10} /></View>
-        <View style={{ flex: 1 }}><TextField label="Hora" value={f.time} onChangeText={(v) => set({ time: maskTime(v) })} placeholder="14:30" keyboardType="number-pad" maxLength={5} /></View>
+    <View style={{ gap: 14 }}>
+      <T v="title">{m ? m.title : i.title}</T>
+      <Line icon="clock"><T>{longDay(i.start)}</T><T c="muted" num>{i.allDay ? 'Dia inteiro' : range(i)}</T></Line>
+      {m?.company ? <Line icon="briefcase"><Tap onPress={() => router.push({ pathname: '/radar/[id]', params: { id: m.companyId! } })} accessibilityRole="link" accessibilityLabel={`Ver a empresa ${m.company}`}><T v="label" c="primary" style={{ lineHeight: 22 }}>{m.company}</T></Tap></Line> : null}
+      {place && !isLink(place) ? <Line icon="map-pin"><T selectable>{place}</T></Line> : null}
+      {m?.notes ? <Line icon="file-text"><T selectable>{m.notes}</T></Line> : null}
+      {e ? <Line icon="calendar"><T c="muted">Do seu Google Agenda. Para mudar, abra por lá.</T></Line> : null}
+      <View style={{ gap: 8, paddingTop: 4 }}>
+        {join && !past ? <Button label="Entrar na reunião" icon="video" onPress={() => { Linking.openURL(join); }} /> : null}
+        {m && !past ? <Button label="Editar" icon="edit-2" variant="secondary" onPress={onEdit} /> : null}
+        {m && !past && !canSync && !connected ? <Button label="Pôr no calendário" icon="calendar" variant="secondary" onPress={() => { addToPhone(m); }} hint="Abre o seu calendário com a reunião preenchida" /> : null}
+        {e?.url ? <Button label="Abrir no Google Agenda" icon="external-link" variant="secondary" onPress={() => { Linking.openURL(e.url!); }} /> : null}
+        {m && !past ? <Button label="Cancelar reunião" variant="ghost" onPress={onCancel} /> : null}
       </View>
-      <View style={{ gap: 8 }}><T v="label">Duração</T><Chips>{([[30, '30 min'], [60, '1 hora'], [90, '1h30'], [120, '2 horas']] as [number, string][]).map(([n, l]) => <Chip key={n} label={l} on={f.min === n} onPress={() => set({ min: n })} />)}</Chips></View>
-      <TextField label="Local ou link" value={f.place} onChangeText={(place) => set({ place })} placeholder="Opcional" maxLength={300} autoCapitalize="none" />
-      <TextField label="Anotações" value={f.notes} onChangeText={(notes) => set({ notes })} multiline style={{ minHeight: 72 }} maxLength={2000} placeholder="Opcional" />
-      <ErrorText>{err}</ErrorText>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <View style={{ flex: 1 }}><Button label="Cancelar" variant="secondary" onPress={onClose} /></View>
-        <View style={{ flex: wide ? 1 : 1.4 }}><Button label={f.id ? 'Salvar' : 'Marcar reunião'} loading={busy} onPress={save} /></View>
-      </View>
-    </Card>
+    </View>
   );
 }
 
-function Row({ m, past, onEdit, onCancel }: { m: Meeting; past: boolean; onEdit: () => void; onCancel: () => void }) {
-  const off = m.status === 'cancelada', link = /^https?:\/\/\S+$/i.test(m.place ?? '');
-  return (
-    <Card style={{ gap: 12, opacity: off ? 0.7 : 1 }}>
-      <View style={{ flexDirection: 'row', gap: 16 }}>
-        <View style={{ width: 58 }}><T v="title" num>{hhmm(m.start)}</T><T v="caption" c="muted" num>até {range(m).split('–')[1]}</T></View>
-        <View style={{ flex: 1, gap: 4 }}>
-          {off ? <Pill tone="red">Cancelada</Pill> : null}
-          <T v="title" style={{ fontSize: 17 }}>{m.title}</T>
-          {m.company ? <LinkButton label={m.company} onPress={() => router.push({ pathname: '/radar/[id]', params: { id: m.companyId! } })} /> : null}
-          {m.place && !link ? <T v="small" c="muted">{m.place}</T> : null}
-          {m.notes ? <T v="small" c="muted">{m.notes}</T> : null}
-        </View>
-      </View>
-      {off || past ? null : (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {link ? <Button label="Entrar" icon="video" small full={false} onPress={() => { Linking.openURL(m.place!); }} /> : null}
-          {canSync ? null : <Button label="Pôr no celular" variant="secondary" small full={false} onPress={() => { addToPhone(m); }} hint="Abre o calendário com a reunião preenchida" />}
-          <Button label="Editar" variant="secondary" small full={false} onPress={onEdit} />
-          <Button label="Cancelar" variant="ghost" small full={false} onPress={onCancel} />
-        </View>
-      )}
-    </Card>
-  );
-}
-
-/** Navegador: liga o calendário do celular ao Nexo uma vez, e as reuniões passam a chegar sozinhas. */
-function Subscribe() {
-  const { say } = useApp();
-  const [url, setUrl] = useState('');
-  useEffect(() => { remote.icsLink().then((r) => setUrl(r.url)).catch(() => {}); }, []);
-  if (!url) return null;
-  const webcal = url.replace(/^https?:/, 'webcal:');
-  const go = () => { Linking.openURL(APPLE ? webcal : `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`).catch(() => say('Não consegui abrir o calendário.')); };
-  return (
-    <Card style={{ gap: 10 }}>
-      <SectionTitle>Calendário do celular</SectionTitle>
-      <T c="muted">{APPLE ? 'Ligue uma vez e as reuniões aparecem sozinhas no Calendário.' : 'Ligue uma vez e as reuniões aparecem no Google Agenda. No Android, faça esta etapa por um computador, com a mesma conta Google. O Google pode levar horas para atualizar; para aparecer na hora, use “Pôr no celular” na reunião.'}</T>
-      <Button label={APPLE ? 'Ligar ao Calendário' : 'Ligar ao Google Agenda'} icon="link" variant="secondary" small full={false} onPress={go} />
-    </Card>
-  );
-}
+const Round = ({ icon, label, onPress }: { icon: 'chevron-left' | 'chevron-right' | 'x'; label: string; onPress: () => void }) => (
+  <Tap onPress={onPress} accessibilityRole="button" accessibilityLabel={label} scale={0.9} style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={20} /></Tap>
+);
 
 export default function Agenda() {
   useTheme();
   const { say } = useApp();
-  const { wide } = useLayout();
+  const { wide, width } = useLayout();
   const { user } = useAuth();
   const doc = user?.document ?? '';
-  const params = useLocalSearchParams<{ empresa?: string; nome?: string }>();
-  const [tab, setTab] = useState<'next' | 'past'>('next');
-  const [list, setList] = useState<Meeting[] | null>(null);
+  const params = useLocalSearchParams<{ empresa?: string; nome?: string; reuniao?: string }>();
+  const [view, setView] = useState<'mes' | 'semana'>('mes');
+  const [at, setAt] = useState(() => startOfDay(Date.now())); // dia que orienta o período mostrado (e o dia escolhido, no celular)
+  const [data, setData] = useState<AgendaData | null>(null);
   const [error, setError] = useState('');
-  const [form, setForm] = useState<Draft | null>(null);
-  const [fresh, setFresh] = useState<Meeting | null>(null); // acabou de ser marcada (no navegador, falta pôr no celular)
+  const [panel, setPanel] = useState<Panel>(null);
+  const [linking, setLinking] = useState(false);
   const [phone, setPhone] = useState<SyncResult>('ok');
 
-  const load = useCallback(async (ask = false) => {
+  const days = view === 'semana' && wide ? weekDays(at) : monthDays(at);
+  const from = ymd(days[0]!), to = ymd(days[days.length - 1]!), key = `${from}|${to}`;
+  const cache = useRef(new Map<string, AgendaData>());
+  const wanted = useRef(key); wanted.current = key;
+  const load = useCallback(async () => {
     if (!live) return;
     try {
-      const l = await fetchMeetings();
-      setList(l); setError('');
-      if (canSync) setPhone(await syncMeetings(doc, l, windowStart(), ask).catch((): SyncResult => 'indisponivel'));
+      const d = await remote.agenda(from, to);
+      cache.current.set(`${from}|${to}`, d);
+      if (wanted.current === `${from}|${to}`) { setData(d); setError(''); }
     } catch (e) { setError((e as Error).message); }
-  }, [doc]);
-  useFocusEffect(useCallback(() => { load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, [load]));
-  // "Marcar reunião" na empresa abre o formulário já com ela
-  useEffect(() => { if (params.empresa) { setForm({ ...blank(), companyId: params.empresa, company: params.nome ?? null }); router.setParams({ empresa: undefined, nome: undefined }); } }, [params.empresa, params.nome]);
+  }, [from, to]);
+  useFocusEffect(useCallback(() => {
+    const c = cache.current.get(`${from}|${to}`); if (c) setData(c); // período já visto aparece na hora
+    load();
+    const t = setInterval(load, 60_000);
+    const back = () => { if (document.visibilityState === 'visible') load(); }; // voltou da aba do Google
+    if (Platform.OS === 'web') document.addEventListener('visibilitychange', back);
+    return () => { clearInterval(t); if (Platform.OS === 'web') document.removeEventListener('visibilitychange', back); };
+  }, [load, from, to]));
+  const copy = useCallback((ask: boolean) => { if (canSync) refreshCalendar(doc, ask).then(setPhone); }, [doc]);
+  useFocusEffect(useCallback(() => { copy(false); }, [copy]));
 
-  const saved = (m: Meeting) => { say(form?.id ? 'Reunião atualizada.' : 'Reunião marcada.'); if (!form?.id && !canSync) setFresh(m); setForm(null); setTab('next'); setList((l) => [...(l ?? []).filter((x) => x.id !== m.id), m].sort((a, b) => a.start - b.start)); load(true); };
+  // "Marcar reunião" na empresa abre o formulário já com ela
+  useEffect(() => { if (params.empresa) { setPanel({ kind: 'form', draft: blank({ companyId: params.empresa, company: params.nome ?? null }) }); router.setParams({ empresa: undefined, nome: undefined }); } }, [params.empresa, params.nome]);
+
+  // "Ver na agenda" na conversa com a Íris abre no dia da reunião
+  useEffect(() => {
+    if (!params.reuniao || !live) return;
+    const id = params.reuniao; router.setParams({ reuniao: undefined });
+    fetchMeetings().then((l) => { const m = l.find((x) => x.id === id); if (m) { setAt(startOfDay(m.start)); setPanel(m.status === 'marcada' && wide ? { kind: 'item', item: calItems({ meetings: [m], events: [] })[0]! } : null); } }).catch(() => {});
+  }, [params.reuniao, wide]);
+
+  const items = useMemo(() => (data ? calItems(data) : []), [data]);
+  const put = (m: Meeting) => { cache.current.clear(); setData((d) => (d ? { ...d, meetings: [...d.meetings.filter((x) => x.id !== m.id), m].sort((a, b) => a.start - b.start) } : d)); };
+  const saved = (m: Meeting, edited: boolean) => { put(m); setAt(startOfDay(m.start)); setPanel(wide ? { kind: 'day', day: startOfDay(m.start) } : null); say(edited ? 'Reunião atualizada.' : 'Reunião marcada.'); load(); copy(true); };
   const setStatus = async (m: Meeting, status: Meeting['status']) => {
-    try { await remote.meetingUpdate(m.id, { status }); if (fresh?.id === m.id) setFresh(null); await load(); if (status === 'cancelada') say('Reunião cancelada.', () => setStatus(m, 'marcada')); } catch (e) { say((e as Error).message); }
+    try { put(await remote.meetingUpdate(m.id, { status })); setPanel(null); load(); copy(false); if (status === 'cancelada') say('Reunião cancelada.', () => setStatus(m, 'marcada')); } catch (e) { say((e as Error).message); }
   };
-  const edit = (m: Meeting) => setForm({ id: m.id, title: m.title, date: dmy(m.start), time: hhmm(m.start), min: m.durationMin, place: m.place ?? '', notes: m.notes ?? '', companyId: m.companyId ?? null, company: m.company ?? null });
+  const novo = (day = at, time = suggestTime(day)) => setPanel({ kind: 'form', draft: blank({ date: day < startOfDay(Date.now()) ? '' : dmy(day), time: day < startOfDay(Date.now()) ? '' : time }) });
+  const move = (n: number) => { setPanel(null); setAt((x) => { if (view === 'semana' && wide) return addDays(x, 7 * n); const m = addMonths(x, n), t = startOfDay(Date.now()); return ymd(m).slice(0, 7) === ymd(t).slice(0, 7) ? t : m; }); };
+  const connect = async () => {
+    setLinking(true);
+    try { window.location.assign((await remote.googleConnect()).url); } catch (e) { say((e as Error).message); setLinking(false); }
+  };
+  const off = async () => { try { await remote.googleOff(); cache.current.clear(); setPanel(null); await load(); say('Google desconectado.'); } catch (e) { say((e as Error).message); } };
 
   if (!live) return <Screen tabbed title="Agenda" width={820}><Empty title="A agenda fica no servidor" text="Ligue o app à API (EXPO_PUBLIC_API_URL) para marcar reuniões." /></Screen>;
-  const now = Date.now();
-  const next = (list ?? []).filter((m) => m.status === 'marcada' && m.end >= now), past = (list ?? []).filter((m) => m.status !== 'marcada' || m.end < now).reverse();
-  const items = tab === 'next' ? next : past;
+
+  const google = data?.google, connected = !!google?.connected;
+  const invite = Platform.OS === 'web' && google?.available && !connected ? (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14, backgroundColor: google.broken ? color.goldSoft : color.soft }}>
+      <T v="label" c={google.broken ? 'goldDeep' : 'deep'} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 220 }}>{google.broken ? 'O Google pediu para você entrar de novo. Até lá, as reuniões ficam só no Nexo.' : 'Entre com a sua conta Google: seus compromissos aparecem aqui e as reuniões vão para lá sozinhas.'}</T>
+      <Button label={google.broken ? 'Entrar de novo' : 'Entrar com o Google'} small full={false} loading={linking} onPress={connect} />
+    </View>
+  ) : null;
+  const permit = phone === 'sem_permissao' && !connected && data?.meetings.length ? (
+    <View style={{ gap: 10, padding: 14, borderRadius: 14, backgroundColor: color.goldSoft }}>
+      <T c="goldDeep">Permita o acesso ao calendário para as reuniões aparecerem no celular.</T>
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}><Button label="Permitir" small full={false} onPress={() => copy(true)} /><Button label="Abrir ajustes" variant="ghost" small full={false} onPress={() => { Linking.openSettings(); }} /></View>
+    </View>
+  ) : null;
+  const linked = connected ? (
+    <Tap onPress={() => setPanel({ kind: 'google' })} accessibilityRole="button" accessibilityLabel={`Google conectado: ${google?.email ?? ''}`} style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 6 }}>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: google?.error ? color.gold : color.success }} /><T v="small" c="muted" numberOfLines={1} style={{ maxWidth: 240 }}>{google?.error ? 'Google sem resposta' : google?.email ?? 'Google conectado'}</T>
+    </Tap>
+  ) : null;
+
+  const heading = !panel ? '' : panel.kind === 'form' ? (panel.draft.id ? 'Editar reunião' : 'Nova reunião') : panel.kind === 'day' ? longDay(panel.day) : panel.kind === 'google' ? 'Google Agenda' : panel.item.meeting ? 'Reunião' : 'Compromisso';
+  const dayList = (day: number) => {
+    const l = itemsOn(items, day);
+    return <View style={{ gap: 8 }}>{l.length ? l.map((i) => <DayRow key={i.key} i={i} onPress={() => setPanel({ kind: 'item', item: i })} />) : <T c="muted">Nada marcado neste dia.</T>}</View>;
+  };
+  const inside = !panel ? null : panel.kind === 'form' ? <MeetingForm key={panel.draft.id ?? `${panel.draft.companyId}${panel.draft.date}${panel.draft.time}`} bare={wide} start={panel.draft} onClose={() => setPanel(null)} onSaved={(m) => saved(m, !!panel.draft.id)} />
+    : panel.kind === 'day' ? <View style={{ gap: 14 }}>{dayList(panel.day)}{panel.day >= startOfDay(Date.now()) ? <Button label="Marcar neste dia" icon="plus" variant="secondary" onPress={() => novo(panel.day)} /> : null}</View>
+      : panel.kind === 'google' ? (
+        <View style={{ gap: 14 }}>
+          <T>{google?.email ? `Conectado com ${google.email}.` : 'Conectado.'}</T>
+          <T c="muted">As reuniões do Nexo vão para o seu Google Agenda na hora. O que você mudar lá muda aqui.</T>
+          {google?.error ? <T c="goldDeep">{google.error}</T> : null}
+          <Button label="Desconectar" variant="secondary" onPress={off} />
+        </View>
+      ) : <Detail i={panel.item} connected={connected} onEdit={() => setPanel({ kind: 'form', draft: toDraft(panel.item.meeting!) })} onCancel={() => setStatus(panel.item.meeting!, 'cancelada')} />;
+
+  const now = startOfDay(Date.now()), tight = !!panel && width < 1500; // com o painel aberto, o cabeçalho fica só com o essencial
+  const nav = <View style={{ flexDirection: 'row', alignItems: 'center' }}><Round icon="chevron-left" label={view === 'semana' && wide ? 'Semana anterior' : 'Mês anterior'} onPress={() => move(-1)} /><Round icon="chevron-right" label={view === 'semana' && wide ? 'Próxima semana' : 'Próximo mês'} onPress={() => move(1)} /></View>;
+
+  if (wide) {
+    return (
+      <View style={{ flex: 1, flexDirection: 'row', backgroundColor: color.page }}>
+        <View style={{ flex: 1, minWidth: 0, paddingHorizontal: 24, paddingBottom: 24, paddingTop: 6, gap: 16 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, minHeight: 44 }}>
+            <T v="display" accessibilityRole="header" style={{ fontSize: 34, lineHeight: 40, letterSpacing: -1.4 }}>{monthTitle(view === 'semana' ? weekDays(at)[3]! : at)}</T>
+            {nav}
+            <Button label="Hoje" variant="secondary" small full={false} onPress={() => { setAt(now); setPanel(null); }} />
+            <View style={{ flexGrow: 1 }} />
+            {tight ? null : linked}
+            <View style={{ width: 190 }}><Segmented value={view} onChange={(v) => { setView(v); setPanel(null); }} options={[['mes', 'Mês'], ['semana', 'Semana']]} /></View>
+            {tight ? null : <Button label="Nova reunião" icon="plus" small full={false} onPress={() => novo(now)} />}
+          </View>
+          {invite}
+          {error && !data ? <ErrorState text={error} onRetry={load} /> : view === 'semana'
+            ? <WeekGrid key={ymd(weekDays(at)[0]!)} week={at} items={items} onSlot={(t) => { if (t >= Date.now() - 30 * 60_000) novo(startOfDay(t), hhmm(t)); }} onItem={(item) => setPanel({ kind: 'item', item })} />
+            : <MonthGrid month={at} items={items} selected={panel?.kind === 'day' ? panel.day : null} onDay={(day) => setPanel({ kind: 'day', day })} onItem={(item) => setPanel({ kind: 'item', item })} />}
+        </View>
+        {panel ? (
+          <View style={{ width: 360, marginRight: 24, marginBottom: 24, borderRadius: 28, overflow: 'hidden', backgroundColor: color.bg }}>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 22, gap: 18 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><T v="label" c="muted" accessibilityRole="header" style={{ flex: 1 }}>{heading}</T><Round icon="x" label="Fechar" onPress={() => setPanel(null)} /></View>
+              {inside}
+            </ScrollView>
+          </View>
+        ) : null}
+      </View>
+    );
+  }
+
+  if (panel && panel.kind !== 'day') return <Screen key="painel" back onBack={() => setPanel(null)} title={heading}>{inside}</Screen>;
   return (
-    <Screen tabbed title="Agenda" width={820} right={form || !list?.length ? undefined : <Button label={wide ? 'Nova reunião' : 'Nova'} icon="plus" small full={false} hint="Marca uma reunião" onPress={() => setForm(blank())} />}>
-      {form ? <Form key={form.id ?? form.companyId ?? 'nova'} start={form} onClose={() => setForm(null)} onSaved={saved} /> : (
-        <>
-          {fresh ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: 14, borderRadius: 14, backgroundColor: color.soft }}>
-              <T v="label" c="deep" style={{ flexGrow: 1, flexShrink: 1 }}>Pôr “{fresh.title}” no calendário do celular?</T>
-              <Button label="Pôr no celular" icon="calendar" small full={false} onPress={() => { addToPhone(fresh); setFresh(null); }} />
-              <Button label="Agora não" variant="ghost" small full={false} onPress={() => setFresh(null)} />
-            </View>
-          ) : null}
-          {phone === 'sem_permissao' && list?.length ? (
-            <View style={{ gap: 10, padding: 14, borderRadius: 14, backgroundColor: color.goldSoft }}>
-              <T c="goldDeep">Permita o acesso ao calendário para as reuniões aparecerem no celular.</T>
-              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}><Button label="Permitir" small full={false} onPress={() => load(true)} /><Button label="Abrir ajustes" variant="ghost" small full={false} onPress={() => { Linking.openSettings(); }} /></View>
-            </View>
-          ) : null}
-          {list?.length ? <Segmented value={tab} onChange={setTab} options={[['next', 'Próximas'], ['past', 'Anteriores']]} /> : null}
-          {error && !list ? <ErrorState text={error} onRetry={() => load()} /> : null}
-          {!list && !error ? <Skeleton h={120} /> : null}
-          {list && !items.length ? <Empty title={tab === 'next' ? 'Nenhuma reunião marcada' : 'Nada por aqui ainda'} text={tab === 'next' ? 'Marque aqui ou peça à Íris: “marque com a empresa na terça às 15h”.' : 'As reuniões passadas e canceladas ficam aqui por 30 dias.'} action={tab === 'next' ? <Button label="Marcar reunião" icon="plus" full={false} onPress={() => setForm(blank())} /> : undefined} /> : null}
-          {groupByDay(items).map((g) => (
-            <View key={g.key} style={{ gap: 10 }}>
-              <T v="label" c="muted" accessibilityRole="header">{g.label}</T>
-              {g.items.map((m) => <Row key={m.id} m={m} past={tab === 'past'} onEdit={() => edit(m)} onCancel={() => setStatus(m, 'cancelada')} />)}
-            </View>
-          ))}
-          {canSync || !list ? null : <Subscribe />}
-        </>
-      )}
+    <Screen tabbed title="Agenda" right={<Button label="Nova" icon="plus" small full={false} hint="Marca uma reunião" onPress={() => novo()} />}>
+      {invite}
+      {permit}
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}><T v="title" style={{ flex: 1, fontSize: 18 }}>{monthTitle(at)}</T>{at !== now ? <LinkButton label="Hoje" onPress={() => setAt(now)} /> : null}{nav}</View>
+      {error && !data ? <ErrorState text={error} onRetry={load} /> : <MonthMini month={at} items={items} selected={at} onDay={setAt} />}
+      <T v="label" c="muted" accessibilityRole="header" style={{ paddingTop: 4 }}>{longDay(at)}</T>
+      {data ? dayList(at) : error ? null : <Skeleton h={60} />}
+      {linked}
     </Screen>
   );
 }

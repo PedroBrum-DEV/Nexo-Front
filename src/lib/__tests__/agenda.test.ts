@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayLabel, dmy, eventTitle, googleUrl, groupByDay, icsFile, maskDate, maskTime, parseWhen, range, syncPlan, ymd, type Meeting } from '../agenda';
+import { addDays, calItems, dayLabel, itemsOn, lanes, monthDays, monthTitle, suggestTime, weekDays, dmy, eventTitle, googleUrl, groupByDay, icsFile, maskDate, maskTime, parseWhen, range, syncPlan, ymd, type Meeting } from '../agenda';
 
 const at = (y: number, m: number, d: number, h = 0, mi = 0) => new Date(y, m - 1, d, h, mi).getTime();
 const NOW = at(2026, 11, 20, 9);
@@ -38,4 +38,24 @@ describe('cópia para o calendário do aparelho', () => {
     const p = syncPlan([mt({ id: 'mudou', updatedAt: 2 }), mt({ id: 'canc', status: 'cancelada' })], { mudou: ev(), canc: ev(), sumiu: ev(), antiga: ev({ start: from - 1 }) }, from, NOW);
     expect(p.update.map((x) => x.id)).toEqual(['mudou']); expect(p.remove).toEqual(['canc', 'sumiu']); expect(p.create).toEqual([]);
   });
+});
+
+describe('calendário', () => {
+  it('monta o mês em semanas inteiras', () => {
+    const d = monthDays(at(2026, 12, 29, 8));
+    expect(d.length).toBe(35); expect(dmy(d[0]!)).toBe('29/11/2026'); expect(dmy(d[34]!)).toBe('02/01/2027'); expect(monthTitle(NOW)).toBe('Novembro de 2026');
+    expect(monthDays(at(2026, 2, 10)).length).toBe(28); expect(monthDays(at(2026, 8, 10)).length).toBe(42);
+    expect(weekDays(at(2026, 12, 31)).map(dmy)[0]).toBe('27/12/2026');
+  });
+  const ev = (id: string, h: number, e: number) => ({ id, title: id, start: at(2026, 11, 20, h), end: at(2026, 11, 20, e) });
+  it('junta Nexo e Google, sem as canceladas', () => {
+    const l = calItems({ meetings: [mt(), mt({ id: 'x', status: 'cancelada' })], events: [ev('dentista', 8, 9), { id: 'f', title: 'Viagem', day: '2026-11-19', until: '2026-11-21' }] });
+    expect(l.map((i) => i.title)).toEqual(['Viagem', 'dentista', 'Proposta']);
+    expect([18, 19, 20, 21].map((d) => itemsOn(l, at(2026, 11, d)).length)).toEqual([0, 1, 3, 0]);
+  });
+  it('põe lado a lado só quem se cruza', () => {
+    const l = lanes(calItems({ meetings: [], events: [ev('a', 9, 11), ev('b', 10, 12), ev('c', 11, 12), ev('d', 14, 15)] }));
+    expect(l.map((x) => [x.item.title, x.lane, x.of])).toEqual([['a', 0, 2], ['b', 1, 2], ['c', 0, 2], ['d', 0, 1]]);
+  });
+  it('sugere a hora', () => { expect(suggestTime(NOW, NOW)).toBe('10:00'); expect(suggestTime(addDays(NOW, 1), NOW)).toBe('09:00'); });
 });

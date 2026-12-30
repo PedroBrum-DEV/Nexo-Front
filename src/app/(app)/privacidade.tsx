@@ -14,7 +14,7 @@ const ITEMS: [React.ComponentProps<typeof Icon>['name'], string][] = [
   ['target', 'No Radar: as buscas, as empresas encontradas, as mensagens escritas, suas anotações e quem pediu para não ser contatado'],
   ['iris', 'Suas conversas com a Íris. Para responder, o texto e os documentos que ela lê passam pelo serviço de IA contratado pelo Nexo'],
   ['file-text', 'Os documentos que você enviou e os que a Íris criou'],
-  ['calendar', 'Suas reuniões. No app do celular, elas também são copiadas para o calendário do aparelho, se você permitir'],
+  ['calendar', 'Suas reuniões. No app do celular, elas também são copiadas para o calendário do aparelho, se você permitir. Se você conectar o Google, o Nexo envia as reuniões para lá e mostra seus outros compromissos, sem guardar nenhum deles. Dá para desconectar na Agenda'],
   ['image', 'A foto de perfil ou o avatar e as preferências (como o tema)'],
 ];
 

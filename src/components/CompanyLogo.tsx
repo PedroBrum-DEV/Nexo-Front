@@ -22,7 +22,7 @@ export default function CompanyLogo({ name, logo, photo, size = 48, round }: { n
     return (
       <View style={[box, { backgroundColor: '#fff', borderWidth: 1, borderColor: color.line }]}>
         <Image source={{ uri: src }} resizeMode={isLogo ? 'contain' : 'cover'} onError={() => setBad((l) => [...l, src])} accessibilityIgnoresInvertColors accessibilityLabel={`${isLogo ? 'Logo' : 'Foto'} de ${name}`}
-          style={isLogo ? { width: size * (round ? 0.72 : 0.84), height: size * (round ? 0.72 : 0.84) } : { width: size, height: size }} />
+          style={isLogo ? { width: size * (round ? 0.76 : 0.9), height: size * (round ? 0.76 : 0.9), borderRadius: size * (round ? 0.18 : 0.17) } : { width: size, height: size }} />
       </View>
     );
   }

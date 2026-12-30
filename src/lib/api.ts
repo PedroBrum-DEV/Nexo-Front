@@ -6,7 +6,7 @@ import { setOffline } from './net';
 import type { PlanInfo } from './plans';
 import type { Prospect, RadarOverview } from './radar';
 import type { IrisChat, IrisChatRow, IrisDoc, IrisDocFull } from './iris';
-import type { Meeting } from './agenda';
+import type { AgendaData, GoogleStatus, Meeting } from './agenda';
 
 let sessionToken = '';
 let onUnauthorized: () => void = () => {};
@@ -14,6 +14,8 @@ export const setSessionToken = (t?: string | null) => { sessionToken = t || ''; 
 export const setOnUnauthorized = (fn: () => void) => { onUnauthorized = fn; };
 
 const TIMEOUT_MS = 20_000;
+/** O servidor recusou porque o limite do plano acabou: a tela oferece o upgrade. */
+export const planLimit = (e: unknown) => (e as { code?: string })?.code === 'plan_limit';
 
 async function call<T = any>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
@@ -33,7 +35,7 @@ async function call<T = any>(method: string, path: string, body?: unknown): Prom
   setOffline(false); // chegou resposta (mesmo de erro): o servidor está acessível
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && sessionToken) onUnauthorized(); // sessão expirada: volta ao login
-  if (!res.ok) throw new Error(data.error || `Erro ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `Erro ${res.status}`), { status: res.status, code: data.code as string | undefined });
   return data as T;
 }
 
@@ -73,6 +75,11 @@ export const remote = {
   setAvatar: (b: unknown) => call<{ avatar: unknown }>('PUT', '/api/auth/avatar', b),
   clearAvatar: () => call('DELETE', '/api/auth/avatar'),
   plan: () => call<any>('GET', '/api/plan'),
+  // plano e upgrade: checkout abre a cobrança (ou o pedido à equipe); change reduz ou cancela; sync confere se o pagamento caiu
+  planCheckout: (b: { plan: string; billing: string; document?: string }) => call<any>('POST', '/api/plan/checkout', b),
+  planGiveUp: () => call<any>('DELETE', '/api/plan/checkout'),
+  planChange: (plan: string) => call<any>('POST', '/api/plan', { plan }),
+  planSync: () => call<any>('POST', '/api/plan/sync'),
   plans: () => call<PlanInfo[]>('GET', '/api/plans'),
   signup: () => call<{ open: boolean }>('GET', '/api/signup'),
   radar: () => call<RadarOverview>('GET', '/api/radar'),
@@ -91,6 +98,14 @@ export const remote = {
   irisDoc: (id: string) => call<IrisDocFull>('GET', `/api/iris/docs/${id}`),
   irisUpload: (b: { name: string; base64: string; companyId?: string }) => call<IrisDoc>('POST', '/api/iris/docs', b),
   irisDocRemove: (id: string) => call('DELETE', `/api/iris/docs/${id}`),
+  // servidor ainda sem o calendário novo: usa a lista antiga, sem o Google
+  agenda: (from: string, to: string) => call<AgendaData>('GET', `/api/agenda?from=${from}&to=${to}`).catch(async (e: { status?: number }) => {
+    if (e.status !== 404) throw e;
+    return { meetings: await call<Meeting[]>('GET', `/api/meetings?from=${from}&to=${to}`), events: [], google: { available: false, connected: false, broken: false } } as AgendaData;
+  }),
+  googleConnect: () => call<{ url: string }>('POST', '/api/google/connect', {}),
+  googleFinish: (code: string, state: string) => call<GoogleStatus>('POST', '/api/google/finish', { code, state }),
+  googleOff: () => call('DELETE', '/api/google'),
   meetings: (from: string) => call<Meeting[]>('GET', `/api/meetings?from=${from}`),
   meetingCreate: (b: unknown) => call<Meeting>('POST', '/api/meetings', b),
   meetingUpdate: (id: string, b: unknown) => call<Meeting>('PUT', `/api/meetings/${id}`, b),

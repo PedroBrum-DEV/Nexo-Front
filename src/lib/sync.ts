@@ -8,5 +8,9 @@ export const fetchMeetings = () => remote.meetings(ymd(windowStart()));
 /** Busca as reuniões e copia para o calendário do aparelho. Falha em silêncio: a agenda do Nexo continua valendo. */
 export async function refreshCalendar(doc: string, ask: boolean): Promise<SyncResult> {
   if (!live || !canSync || !doc) return 'indisponivel';
-  try { return await syncMeetings(doc, await fetchMeetings(), windowStart(), ask); } catch { return 'indisponivel'; }
+  try {
+    // com o Google conectado as reuniões já chegam por lá: copiar também para o aparelho mostraria cada uma duas vezes
+    const day = ymd(Date.now()), { google } = await remote.agenda(day, day);
+    return await syncMeetings(doc, google.connected ? [] : await fetchMeetings(), windowStart(), ask && !google.connected);
+  } catch { return 'indisponivel'; }
 }

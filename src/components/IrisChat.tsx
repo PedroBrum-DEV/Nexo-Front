@@ -11,15 +11,17 @@ import { refreshCalendar } from '../lib/sync';
 import { useAuth } from '../lib/auth';
 import { useLayout } from '../lib/layout';
 import { useApp } from '../lib/store';
+import { usePlan } from '../lib/plan';
 import { useTheme } from '../lib/ThemeContext';
 import { color, font, getScheme } from '../lib/theme';
 import CompanyLogo from './CompanyLogo';
+import { LimitNote, openPlan } from './PlanParts';
 import { IrisAvatar } from './IrisMark';
 import { Button, ErrorState, haptic, Icon, Skeleton, T, Tap } from './ui';
 
 type IconName = React.ComponentProps<typeof Icon>['name'];
 const LINK: Record<IrisLink['type'], [IconName, string]> = { doc: ['file-text', 'Abrir documento'], empresa: ['send', 'Revisar e enviar'], reuniao: ['calendar', 'Ver na agenda'] };
-const openLink = (l: IrisLink) => (l.type === 'doc' ? router.push({ pathname: '/iris/[id]', params: { id: l.id } }) : l.type === 'empresa' ? router.push({ pathname: '/radar/[id]', params: { id: l.id } }) : router.navigate('/agenda'));
+const openLink = (l: IrisLink) => (l.type === 'doc' ? router.push({ pathname: '/iris/[id]', params: { id: l.id } }) : l.type === 'empresa' ? router.push({ pathname: '/radar/[id]', params: { id: l.id } }) : router.navigate({ pathname: '/agenda', params: { reuniao: l.id } }));
 export type Attached = { id: string; title: string };
 
 // balão da Íris: no escuro, um tom acima do fundo para se destacar
@@ -111,6 +113,7 @@ function Bubble({ m, about, first, read, wide, onRetry }: { m: IrisMsg; about?: 
 export default function IrisChat({ company, doc, onDocTaken, onBack, onChange }: { company: string | null; doc?: Attached | null; onDocTaken?: () => void; onBack?: () => void; onChange?: () => void }) {
   useTheme();
   const { say } = useApp();
+  const { reload } = usePlan();
   const { user } = useAuth();
   const { wide } = useLayout();
   const insets = useSafeAreaInsets();
@@ -145,9 +148,10 @@ export default function IrisChat({ company, doc, onDocTaken, onBack, onChange }:
   useEffect(() => {
     if (!chat) return;
     if (waiting.current !== chat.working) onChange?.();
+    if (waiting.current && !chat.working) reload(); // a resposta contou no uso do mês
     if (waiting.current && !chat.working && chat.msgs[chat.msgs.length - 1]?.links.some((l) => l.type === 'reuniao')) refreshCalendar(user?.document ?? '', true);
     waiting.current = chat.working;
-  }, [chat, user, onChange]);
+  }, [chat, user, onChange, reload]);
 
   const busy = working || !!mine;
   const send = async (msg = text, docs = files) => {
@@ -186,7 +190,7 @@ export default function IrisChat({ company, doc, onDocTaken, onBack, onChange }:
   const ideas = files.length ? ASK_DOC : company ? ASK_COMPANY : ASK_GENERAL;
   const full = !!chat && chat.limit > 0 && chat.used >= chat.limit;
   const near = !!chat && chat.limit > 0 && !full && chat.used >= chat.limit * 0.8;
-  const can = !!text.trim() && !busy && !!chat?.ai;
+  const can = !!text.trim() && !busy && !!chat?.ai && !full;
   const title = company ? chat?.company ?? '…' : 'Íris';
   const status = busy ? stepText(chat?.step) : company ? 'Conversa com a Íris' : 'Sua assistente no Nexo';
   const toEnd = (animated: boolean) => list.current?.scrollToEnd({ animated });
@@ -257,7 +261,7 @@ export default function IrisChat({ company, doc, onDocTaken, onBack, onChange }:
             {files.map((f) => <Tap key={f.id} onPress={() => setFiles((l) => l.filter((x) => x.id !== f.id))} accessibilityRole="button" accessibilityLabel={`Tirar o anexo ${f.title}`} style={{ minHeight: 38, maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: color.soft }}><Icon name="file-text" size={15} c="deep" /><T v="small" c="deep" numberOfLines={1} style={{ flexShrink: 1 }}>{f.title}</T><Icon name="x" size={14} c="deep" /></Tap>)}
           </View>
         ) : null}
-        {full || near ? <T v="small" c={full ? 'danger' : 'goldDeep'} style={{ paddingHorizontal: 8 }}>{full ? `Você usou as ${chat!.limit} mensagens deste mês. O limite volta no dia 1º.` : `Você usou ${chat!.used} de ${chat!.limit} mensagens neste mês.`}</T> : null}
+        {full ? <LimitNote k="iris" force /> : near ? <Tap onPress={openPlan} accessibilityRole="link" scale={0.99} style={{ paddingHorizontal: 8 }}><T v="small" c="goldDeep">Você usou {chat!.used} de {chat!.limit} mensagens neste mês. <T v="small" c="goldDeep" style={{ fontFamily: font.semibold, textDecorationLine: 'underline' }}>Fazer upgrade</T></T></Tap> : null}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
           <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 25, backgroundColor: color.bg, borderWidth: 1, borderColor: color.line, paddingRight: 4 }}>
             <TextInput value={text} onChangeText={setText} multiline maxLength={6000} accessibilityLabel="Pedido para a Íris" placeholder="Mensagem" placeholderTextColor={color.placeholder} selectionColor={color.primary}

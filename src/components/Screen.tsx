@@ -4,7 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLayout } from '../lib/layout';
-import { color, space, themed } from '../lib/theme';
+import { color, space, TABBAR, themed } from '../lib/theme';
 import { useTheme } from '../lib/ThemeContext';
 import UserAvatar from './UserAvatar';
 import { Icon, T, Tap } from './ui';
@@ -16,7 +16,7 @@ function MobileBar({ back, onBack, title, right }: { back?: boolean; onBack?: ()
     <View style={{ backgroundColor: color.page, paddingTop: insets.top + 8, paddingBottom: 6, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58 + insets.top }}>
       {back ? (
         <>
-          <Tap accessibilityRole="button" accessibilityLabel="Voltar" onPress={onBack} style={{ width: 40, height: 40, marginLeft: -4, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: color.bg, borderWidth: 1, borderColor: color.line }} scale={0.9}><Icon name="chevron-left" size={22} /></Tap>
+          <Tap accessibilityRole="button" accessibilityLabel="Voltar" onPress={onBack} style={{ width: 40, height: 40, marginLeft: -4, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: color.bg }} scale={0.9}><Icon name="chevron-left" size={22} /></Tap>
           <T v="title" numberOfLines={1} accessibilityRole="header" style={{ flex: 1, fontSize: 18 }}>{title}</T>
           {right}
         </>
@@ -31,7 +31,7 @@ function MobileBar({ back, onBack, title, right }: { back?: boolean; onBack?: ()
   );
 }
 
-export function Screen({ title, right, children, footer, back, scroll = true, onBack, tabbed, width = 960, center, plain, chat }: {
+export function Screen({ title, right, children, footer, back, scroll = true, onBack, tabbed, width = 1080, center, plain, chat }: {
   title?: string; right?: ReactNode; children: ReactNode; footer?: ReactNode; back?: boolean; scroll?: boolean; onBack?: () => void; tabbed?: boolean;
   width?: number; center?: boolean; plain?: boolean; chat?: boolean; // chat: rola até o fim quando chega mensagem e mantém o campo acima do teclado; width: largura máxima no computador; center: centraliza na vertical (login); plain: fundo branco (login)
 }) {
@@ -41,7 +41,7 @@ export function Screen({ title, right, children, footer, back, scroll = true, on
   const list = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [replay, setReplay] = useState(0);
   useFocusEffect(useCallback(() => { if (tabbed) setReplay((x) => x + 1); }, [tabbed])); // abas: a entrada toca de novo a cada visita
-  const bg = color.page;
+  const bg = plain ? color.bg : color.page;
   const bar = !wide && !plain && (tabbed || back); // celular: barra no topo
   const inBar = bar; // título e ação dentro da barra
   const col = { width: '100%', maxWidth: width, alignSelf: 'center', gap: wide ? space.xl : space.md } as const;
@@ -63,7 +63,7 @@ export function Screen({ title, right, children, footer, back, scroll = true, on
       {bar && <MobileBar back={back} onBack={onBack} title={title} right={right} />}
       {scroll ? (
         <ScrollView ref={list} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={!chat} onContentSizeChange={chat ? () => list.current?.scrollToEnd({ animated: false }) : undefined}
-          contentContainerStyle={{ flexGrow: 1, justifyContent: center && wide ? 'center' : 'flex-start', padding: pad, paddingTop: bar ? 10 : back ? 4 : wide ? 36 : 12, paddingBottom: (footer || tabbed ? 24 : insets.bottom + 24) + (wide ? 24 : 0) }}>
+          contentContainerStyle={{ flexGrow: 1, justifyContent: center && wide ? 'center' : 'flex-start', padding: pad, paddingTop: bar ? 10 : back ? 4 : wide ? 28 : 12, paddingBottom: (footer ? 24 : tabbed && !wide ? Math.max(insets.bottom, 12) + TABBAR + 22 : insets.bottom + 24) + (wide ? 24 : 0) }}>
           <View key={replay} style={col}>{body}</View>
         </ScrollView>
       ) : <View style={{ flex: 1, padding: pad }}><View style={col}>{body}</View></View>}
@@ -77,6 +77,6 @@ export function Screen({ title, right, children, footer, back, scroll = true, on
 }
 
 const s = themed(() => StyleSheet.create({
-  back: { width: 44, height: 44, marginLeft: -10, alignItems: 'center', justifyContent: 'center' },
+  back: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.bg, alignItems: 'center', justifyContent: 'center' },
   footer: { paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line, backgroundColor: color.bg },
 }));

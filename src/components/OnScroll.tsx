@@ -71,3 +71,40 @@ export function Words({ parts, style, gap }: { parts: { text: string; color: str
     </View>
   );
 }
+
+/** Onde o bloco está na rolagem: 0 quando o topo dele entra por baixo da tela, 1 quando o fim dele sai por cima. */
+export function useTravel() {
+  const info = useContext(ScrollCtx);
+  const { height: vh } = useWindowDimensions();
+  const box = useRef<Box>(null);
+  const top = useSharedValue(-1), h = useSharedValue(0);
+  const [laid, setLaid] = useState(0);
+  const content = info?.content, total = info?.height ?? 0;
+  const measure = useCallback(() => {
+    if (content?.current && box.current) box.current.measureLayout(content.current, (_x, y, _w, hh) => { top.set(y); h.set(hh); }, () => {});
+  }, [content, top, h]);
+  useEffect(measure, [measure, laid, total]);
+  const onLayout = (ev: { nativeEvent: { layout: { y: number; height: number } } }) => setLaid(ev.nativeEvent.layout.height + ev.nativeEvent.layout.y);
+  return { box, onLayout, top, h, vh, y: info?.y ?? null };
+}
+
+function Ink({ text, i, n, at, style }: { text: string; i: number; n: number; at: SharedValue<number>; style: TextStyle }) {
+  const a = useAnimatedStyle(() => ({ opacity: 0.16 + 0.84 * Math.min(1, Math.max(0, at.get() * (n + 6) - i) / 6) }), [i, n]);
+  return <Animated.Text style={[style, a]}>{text}</Animated.Text>;
+}
+/** Frase que ganha cor palavra por palavra, conforme a pessoa rola a página. */
+export function Scrub({ parts, style, gap }: { parts: { text: string; color: string }[]; style: TextStyle; gap: number }) {
+  const { box, onLayout, top, h, vh, y } = useTravel();
+  const reduced = useReducedMotion();
+  const at = useSharedValue(reduced ? 1 : 0);
+  useAnimatedReaction(() => {
+    if (!y || top.get() < 0 || reduced) return 1;
+    return Math.min(1, Math.max(0, (y.get() + vh * 0.86 - top.get()) / (h.get() + vh * 0.4)));
+  }, (v) => { at.set(v); }, [y, vh, reduced]);
+  const words = parts.flatMap((p) => p.text.split(' ').map((text) => ({ text, color: p.color })));
+  return (
+    <View ref={box} onLayout={onLayout} accessible accessibilityRole="text" accessibilityLabel={parts.map((p) => p.text).join(' ')} style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: gap }}>
+      {words.map((w, i) => <Ink key={i} text={w.text} i={i} n={words.length} at={at} style={{ ...style, color: w.color }} />)}
+    </View>
+  );
+}

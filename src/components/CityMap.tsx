@@ -11,7 +11,7 @@ const STREETS = [...VERT.map((x) => `M${x} -500V${H + 500}`), ...HORI.map((y) =>
 const BLOCKS = Array.from({ length: 46 }, () => { const i = Math.floor(rnd() * (VERT.length - 1)), j = Math.floor(rnd() * (HORI.length - 1)); return `M${VERT[i]! + 5} ${HORI[j]! + 5}H${VERT[i + 1]! - 5}V${HORI[j + 1]! - 5}H${VERT[i]! + 5}Z`; }).join('');
 const DOTS = Array.from({ length: 60 }, () => [VERT[Math.floor(rnd() * VERT.length)]!, HORI[Math.floor(rnd() * HORI.length)]!, 2 + rnd() * 2] as const);
 
-export default memo(function CityMap({ bg }: { bg: string }) {
+export default memo(function CityMap({ bg, clear }: { bg: string; clear?: boolean }) { // clear: sem o centro escurecido, que servia para o texto da abertura
   return (
     <View pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
       <Svg width="100%" height="100%" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice">
@@ -24,7 +24,7 @@ export default memo(function CityMap({ bg }: { bg: string }) {
           <Path d="M1080 90h190v150h-150z" fill="#43CF92" fillOpacity={0.1} />
           {DOTS.map(([x, y, r], i) => <Circle key={i} cx={x} cy={y} r={r} fill="#A9C1D2" fillOpacity={0.5} />)}
         </G>
-        <Rect width={W} height={H} fill="url(#fade)" />
+        {clear ? null : <Rect width={W} height={H} fill="url(#fade)" />}
       </Svg>
     </View>
   );

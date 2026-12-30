@@ -1,17 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useAuth, type AvatarChoice } from '../../../lib/auth';
 import { useTheme } from '../../../lib/ThemeContext';
-import { live, remote } from '../../../lib/api';
+import { live } from '../../../lib/api';
+import { usePlan } from '../../../lib/plan';
+import { planStatus } from '../../../lib/plans';
 import { useApp } from '../../../lib/store';
 import { useLayout } from '../../../lib/layout';
 import { color, COMPACT } from '../../../lib/theme';
 import { maskCNPJ, maskCPF, passwordOk, passwordRules } from '../../../lib/validators';
 import { AvatarView, PRESETS } from '../../../components/UserAvatar';
+import { openPlan, UsageBar } from '../../../components/PlanParts';
 import { Screen } from '../../../components/Screen';
 import { Button, Card, Divider, ErrorText, EyeIcon, haptic, Icon, PasswordField, Pill, Reveal, SectionTitle, Segmented, T, Tap, type InputRef } from '../../../components/ui';
 
@@ -47,9 +50,8 @@ export default function Conta() {
   const [formErr, setFormErr] = useState('');
   const [saving, setSaving] = useState(false);
   const refs = useRef<Partial<Record<'current' | 'next' | 'confirm', InputRef | null>>>({});
-  // plano e uso do mês (com a API)
-  const [plan, setPlan] = useState<{ name: string; contactsPerDay?: number; irisUsed: number; irisPerMonth: number; changeMode: string } | null>(null);
-  useEffect(() => { if (live) remote.plan().then(setPlan).catch(() => {}); }, []);
+  const { plan, reload } = usePlan();
+  useFocusEffect(useCallback(() => { reload(); }, [reload]));
   if (!user) return null;
   const shown = user.type === 'cnpj' ? user.company || user.name : user.name;
   const docFull = user.type === 'cpf' ? maskCPF(user.document) : maskCNPJ(user.document);
@@ -185,20 +187,13 @@ export default function Conta() {
     </Reveal>
   );
 
-  const pct = plan?.irisPerMonth ? Math.min(100, Math.round((plan.irisUsed / plan.irisPerMonth) * 100)) : 0;
-  const planCard = live && plan ? (
+  const planCard = plan ? (
     <Reveal i={2}>
-      <Card style={{ gap: 12 }}>
-        <SectionTitle right={<Pill tone={pct >= 100 ? 'red' : pct >= 80 ? 'gold' : 'green'}>{pct >= 100 ? 'No limite' : pct >= 80 ? 'Perto do limite' : 'Em dia'}</Pill>}>Plano {plan.name}</SectionTitle>
+      <Card style={{ gap: 18 }}>
+        <SectionTitle right={plan.free ? <Button label="Fazer upgrade" variant="gold" small full={false} onPress={openPlan} /> : null}>Plano {plan.name}</SectionTitle>
+        {plan.usage.map((m, i) => <UsageBar key={m.key} m={m} i={i} />)}
         <Divider />
-        {plan.contactsPerDay ? <><Row label="Primeiros contatos por dia"><T v="label" num>até {plan.contactsPerDay}</T></Row><Divider /></> : null}
-        <Row label="Mensagens à Íris neste mês"><T v="label" num>{plan.irisPerMonth ? `${plan.irisUsed} de ${plan.irisPerMonth}` : plan.irisUsed}</T></Row>
-        {plan.irisPerMonth ? (
-          <View style={{ height: 8, borderRadius: 4, backgroundColor: color.subtle, overflow: 'hidden' }} accessibilityLabel={`${pct}% das mensagens do mês`}>
-            <View style={{ width: `${Math.max(2, pct)}%`, height: 8, backgroundColor: pct >= 100 ? color.danger : pct >= 80 ? color.gold : color.primary }} />
-          </View>
-        ) : null}
-        <T v="small" c="muted">{plan.changeMode === 'self' ? 'Você pode mudar de plano quando quiser.' : 'Para mudar de plano, fale com a equipe do Nexo.'}</T>
+        <NavRow icon="zap" label="Plano e uso" hint={plan.free ? 'Compare os planos e suba de limite' : planStatus(plan)} onPress={openPlan} />
       </Card>
     </Reveal>
   ) : null;
@@ -224,7 +219,7 @@ export default function Conta() {
       <View style={wide ? { flexDirection: 'row', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start' } : { gap: 16 }}>
         <View style={{ flex: wide ? 1 : undefined, minWidth: wide ? 340 : undefined, gap: wide ? 24 : 16, width: wide ? undefined : '100%' }}>{profile}{picker}</View>
         <View style={{ flex: wide ? 1.3 : undefined, minWidth: wide ? 400 : undefined, gap: wide ? 24 : 16, width: wide ? undefined : '100%' }}>
-          {data}{planCard}{security}{appearance}
+          {planCard}{data}{security}{appearance}
           {!live && <T v="small" c="muted">Modo demonstração: dados fictícios e conta guardada só neste aparelho.</T>}
           <Button label="Sair da conta" variant="secondary" onPress={logout} />
         </View>

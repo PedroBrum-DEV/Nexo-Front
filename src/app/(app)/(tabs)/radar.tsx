@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { live, remote } from '../../../lib/api';
+import { live, planLimit, remote } from '../../../lib/api';
+import { usePlan } from '../../../lib/plan';
+import { isFull, meterOf } from '../../../lib/plans';
 import { STUDY } from '../../../lib/iris';
 import { useApp } from '../../../lib/store';
 import { useTheme } from '../../../lib/ThemeContext';
@@ -10,41 +12,48 @@ import { useLayout } from '../../../lib/layout';
 import { takeRequest } from '../../../lib/pedido';
 import { norm } from '../../../lib/format';
 import { FILTERS, IDEAS, MATCH_LABEL, SITE_LABEL, STATUS_LABEL, count, district, matches, ratingText, searchError, searchLabel, searchResult, usageLeft, type Filter, type ProspectSummary, type RadarOverview } from '../../../lib/radar';
-import { Button, Card, Check, Chip, Chips, Empty, ErrorState, ErrorText, Icon, Pill, Reveal, Skeleton, T, Tap, TextField } from '../../../components/ui';
+import { Button, Card, Check, Chip, Chips, Empty, ErrorState, ErrorText, Icon, Pill, Reveal, SectionTitle, Skeleton, SlotField, T, Tap, TextField } from '../../../components/ui';
+import { NicheTile } from '../../../components/site/Niches';
+import { NICHES, type Niche } from '../../../components/site/data';
+import { color, font } from '../../../lib/theme';
 import CompanyLogo from '../../../components/CompanyLogo';
+import { LimitNote, PlanChip } from '../../../components/PlanParts';
 import { Screen } from '../../../components/Screen';
 
 const PAGE = 30;
 
-function ProspectCard({ p, i, busy, onStudy, onDiscard }: { p: ProspectSummary; i: number; busy: boolean; onStudy: () => void; onDiscard: () => void }) {
+function ProspectCard({ p, i, busy, wide, onStudy, onDiscard }: { p: ProspectSummary; i: number; busy: boolean; wide: boolean; onStudy: () => void; onDiscard: () => void }) {
   const [site, siteTone] = SITE_LABEL[p.siteStatus];
   const [st, stTone] = STATUS_LABEL[p.status];
   const open = () => router.push({ pathname: '/radar/[id]', params: { id: p.id } });
+  const discard = p.status === 'novo' || p.status === 'pronto';
   return (
-    <Reveal i={Math.min(i, 8)}>
-      <Card style={{ gap: 12 }}>
-        <Tap onPress={open} accessibilityRole="button" accessibilityLabel={`${p.name}. ${site}. ${st}`} scale={0.99} style={{ flexDirection: 'row', gap: 14, alignItems: 'flex-start' }}>
-          <CompanyLogo name={p.name} logo={p.logo} photo={p.photo} size={56} />
-          <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
-            <T v="title" style={{ fontSize: 17 }} numberOfLines={2}>{p.name}</T>
-            <T v="small" c="muted" numberOfLines={1}>{[p.nicho, district(p), ratingText(p.rating, p.reviews)].filter(Boolean).join(' · ')}</T>
-            <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
-              {p.fit ? <Pill tone={MATCH_LABEL[p.fit.match][1]}>{MATCH_LABEL[p.fit.match][0]}</Pill> : null}
-              {(!p.fit || p.siteOffer) && <Pill tone={siteTone}>{site}{p.siteStatus === 'ultrapassado' ? ` · ${p.siteScore}` : ''}</Pill>}
-              {p.status !== 'novo' && <Pill tone={stTone}>{st}</Pill>}
-              {!p.inBairro && <Pill tone="mute">Fora do bairro</Pill>}
-              {!p.whatsapp && <Pill tone="mute">Sem WhatsApp</Pill>}
+    <Reveal i={Math.min(i, 8)} style={wide ? { flex: 1 } : undefined}>
+      <Card hover={wide} style={wide ? { flex: 1 } : undefined}><View style={{ gap: 16, flexGrow: 1 }}>
+        <Tap onPress={open} accessibilityRole="button" accessibilityLabel={`${p.name}. ${site}. ${st}`} scale={0.99} style={{ gap: 14, flexGrow: 1 }}>
+          <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+            <CompanyLogo name={p.name} logo={p.logo} photo={p.photo} size={wide ? 64 : 58} />
+            <View style={{ flex: 1, gap: 3, minWidth: 0, paddingRight: discard ? 34 : 0 }}>
+              <T style={{ fontFamily: font.medium, fontSize: wide ? 20 : 18.5, lineHeight: wide ? 25 : 23, letterSpacing: -0.6 }} numberOfLines={2}>{p.name}</T>
+              <T v="small" c="muted" numberOfLines={1}>{[p.nicho, district(p), ratingText(p.rating, p.reviews)].filter(Boolean).join(' · ')}</T>
             </View>
-            {p.fit?.reasons.length ? <T v="small" numberOfLines={3}>{p.fit.reasons.slice(0, 2).join('. ')}</T> : null}
-            {p.error ? <T v="small" c="danger">{p.error}</T> : null}
           </View>
+          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+            {p.fit ? <Pill tone={MATCH_LABEL[p.fit.match][1]}>{MATCH_LABEL[p.fit.match][0]}</Pill> : null}
+            {(!p.fit || p.siteOffer) && <Pill tone={siteTone}>{site}{p.siteStatus === 'ultrapassado' ? ` · ${p.siteScore}` : ''}</Pill>}
+            {p.status !== 'novo' && <Pill tone={stTone}>{st}</Pill>}
+            {!p.inBairro && <Pill tone="mute">Fora do bairro</Pill>}
+            {!p.whatsapp && <Pill tone="mute">Sem WhatsApp</Pill>}
+          </View>
+          {p.fit?.reasons.length ? <T numberOfLines={3} style={{ fontSize: 15, lineHeight: 21 }}>{p.fit.reasons.slice(0, 2).join('. ')}</T> : null}
+          {p.error ? <T v="small" c="danger">{p.error}</T> : null}
         </Tap>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          {p.status === 'pronto' ? <Button label="Ver a mensagem" icon="send" small full={false} onPress={open} /> : p.status === 'novo' ? <Button label="Estudar com a Íris" icon="iris" small full={false} loading={busy} onPress={onStudy} hint="A Íris pesquisa a empresa e escreve a abordagem" /> : <Button label="Abrir" variant="secondary" small full={false} onPress={open} />}
+          <View style={{ flexGrow: 1 }}>{p.status === 'pronto' ? <Button label="Ver a mensagem" arrow small onPress={open} /> : p.status === 'novo' ? <Button label="Estudar com a Íris" arrow small loading={busy} onPress={onStudy} hint="A Íris pesquisa a empresa e escreve a abordagem" /> : <Button label="Abrir" variant="secondary" small onPress={open} />}</View>
           {p.fit?.match === 'conferir' && p.instagram ? <Button label="Ver Instagram" icon="instagram" variant="secondary" small full={false} onPress={() => { Linking.openURL(p.instagram!).catch(() => {}); }} /> : null}
-          {(p.status === 'novo' || p.status === 'pronto') && <Button label="Descartar" variant="ghost" small full={false} disabled={busy} onPress={onDiscard} />}
         </View>
-      </Card>
+        {discard ? <Tap onPress={onDiscard} disabled={busy} accessibilityRole="button" accessibilityLabel="Descartar" scale={0.9} style={{ position: 'absolute', top: wide ? -8 : -4, right: wide ? -8 : -4, width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: color.subtle }}><Icon name="x" size={16} c="muted" /></Tap> : null}
+      </View></Card>
     </Reveal>
   );
 }
@@ -52,7 +61,8 @@ function ProspectCard({ p, i, busy, onStudy, onDiscard }: { p: ProspectSummary; 
 export default function Radar() {
   useTheme(); // a página se redesenha ao trocar o tema
   const { say } = useApp();
-  const { wide } = useLayout();
+  const { plan, reload } = usePlan();
+  const { wide, width } = useLayout();
   const params = useLocalSearchParams<{ empresa?: string }>();
   const [data, setData] = useState<RadarOverview | null>(null);
   const [error, setError] = useState('');
@@ -101,7 +111,8 @@ export default function Radar() {
     if (e) return;
     setSearching(true);
     try { await remote.radarSearch({ cidade: cidade.trim(), bairro: bairro.trim(), pedido: pedido.trim(), oferta: oferta.trim() }); setFilter('oportunidades'); setOnlyLast(true); setLimit(PAGE); setForm(false); load(); say('Procurando empresas. A lista atualiza sozinha.'); }
-    catch (er) { setFormErr((er as Error).message); }
+    catch (er) { if (!planLimit(er)) setFormErr((er as Error).message); }
+    reload();
     setSearching(false);
   };
   const act = async (p: ProspectSummary, fn: () => Promise<unknown>, ok: string) => {
@@ -113,6 +124,7 @@ export default function Radar() {
   const study = async (p: ProspectSummary) => {
     setBusyId(p.id);
     try { await remote.irisSay(STUDY, p.id); openChat(p.id); } catch (e) { say((e as Error).message); }
+    reload();
     setBusyId(null);
   };
 
@@ -132,15 +144,21 @@ export default function Radar() {
   const last = data?.searches.find((s) => s.status !== 'running');
   const editing = wide || form || !current;
   const gu = data?.provider.googleUsage;
-  const noQuota = !!gu && usageLeft(gu.text) === 0;
+  const out = isFull(meterOf(plan, 'buscas')); // acabaram as buscas do plano
+  const noQuota = (!!gu && usageLeft(gu.text) === 0) || out;
 
   const chips = FILTERS.filter(([k]) => k === filter || k === 'oportunidades' || k === 'todas' || count(scoped, k) > 0);
+  const fresh = !data?.prospects.length && !running; // ainda sem empresas: os ramos ajudam a começar
+  const pickNiche = (n: Niche) => { setPedido(n.ask); setOferta(n.offer); setFormErr(''); };
+  const ideas = IDEAS.map(([a, b]) => <Chip key={a} label={a} on={pedido === a} onPress={() => { setPedido(a); setOferta(b); }} />);
+  const sep = { width: 1, marginVertical: 14, backgroundColor: color.line } as const;
+  const cols = width >= 1240 ? 3 : 2;
   const status = running ? `Procurando ${searchLabel(running)}…`
     : last?.status === 'error' ? last.error
     : last ? searchResult(last) : '';
 
   return (
-    <Screen tabbed title="Radar" width={1100}>
+    <Screen tabbed title={wide ? 'Quem você quer atender?' : 'Radar'} width={1320} right={wide ? undefined : <PlanChip compact />}>
       {error && !data ? <ErrorState text={error} onRetry={load} /> : null}
       {!data && !error ? <Skeleton h={120} /> : null}
       {data ? (
@@ -154,35 +172,61 @@ export default function Radar() {
               {status ? <T v="small" c={last?.status === 'error' && !running ? 'danger' : 'muted'}>{status}</T> : null}
               {!running && last?.avisos?.map((a) => <T key={a} v="small" c="goldDeep">{a}</T>)}
             </Card>
-          ) : <Card style={{ gap: wide ? 14 : 12 }}>
-            <TextField label="Que empresas você procura?" value={pedido} onChangeText={setPedido} placeholder="Ex.: academias com Instagram parado" multiline maxLength={300} style={{ minHeight: wide ? 72 : 56 }} />
-            <Chips>{IDEAS.map(([a, b]) => <Chip key={a} label={a} on={pedido === a} onPress={() => { setPedido(a); setOferta(b); }} />)}</Chips>
-            <TextField label="O que você oferece?" value={oferta} onChangeText={setOferta} placeholder="Ex.: gestão de Instagram, produção de podcast" maxLength={80} hint="A Íris usa isto para escrever a abordagem." returnKeyType="next" />
-            <View style={{ flexDirection: 'row', flexWrap: wide ? 'nowrap' : 'wrap', gap: wide ? 12 : 10, alignItems: 'flex-end' }}>
-              <View style={{ flexGrow: 1, flexBasis: wide ? 0 : '40%' }}><TextField label="Cidade" value={cidade} onChangeText={setCidade} placeholder="Curitiba" autoCapitalize="words" returnKeyType="next" /></View>
-              <View style={{ flexGrow: 1, flexBasis: wide ? 0 : '40%' }}><TextField label="Bairro" value={bairro} onChangeText={setBairro} placeholder="Opcional" autoCapitalize="words" returnKeyType="search" onSubmitEditing={search} /></View>
-              <View style={{ flexBasis: wide ? 'auto' : '100%' }}><Button label={running ? 'Buscando…' : 'Buscar'} icon="search" full={!wide} loading={searching || !!running} disabled={!!running || noQuota} onPress={search} /></View>
-            </View>
+          ) : <Card pad={wide ? 32 : 18} style={{ gap: wide ? 22 : 14, borderRadius: wide ? 32 : 26 }}>
+            {wide ? (
+              <>
+                <SlotField big label="Que empresas você procura?" value={pedido} onChangeText={setPedido} placeholder="Academias com Instagram parado" maxLength={300} returnKeyType="search" onSubmitEditing={search} />
+                <Chips>{ideas}</Chips>
+                <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 4, padding: 6, borderRadius: 26, backgroundColor: color.subtle }}>
+                  <View style={{ flex: 1.5 }}><SlotField label="O que você oferece?" value={oferta} onChangeText={setOferta} placeholder="Gestão de Instagram" maxLength={80} returnKeyType="next" /></View>
+                  <View style={sep} />
+                  <View style={{ flex: 1 }}><SlotField label="Cidade" value={cidade} onChangeText={setCidade} placeholder="Curitiba" autoCapitalize="words" returnKeyType="next" /></View>
+                  <View style={sep} />
+                  <View style={{ flex: 1 }}><SlotField label="Bairro" value={bairro} onChangeText={setBairro} placeholder="Opcional" autoCapitalize="words" returnKeyType="search" onSubmitEditing={search} /></View>
+                  <View style={{ justifyContent: 'center', paddingHorizontal: 6 }}><Button label={running ? 'Buscando…' : 'Buscar'} arrow full={false} loading={searching || !!running} disabled={!!running || noQuota} onPress={search} /></View>
+                </View>
+              </>
+            ) : (
+              <>
+                <TextField label="Que empresas você procura?" value={pedido} onChangeText={setPedido} placeholder="Ex.: academias com Instagram parado" multiline maxLength={300} style={{ minHeight: 56 }} />
+                {fresh ? null : <Chips>{ideas}</Chips>}
+                <TextField label="O que você oferece?" value={oferta} onChangeText={setOferta} placeholder="Ex.: gestão de Instagram" maxLength={80} returnKeyType="next" />
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <View style={{ flex: 1 }}><TextField label="Cidade" value={cidade} onChangeText={setCidade} placeholder="Curitiba" autoCapitalize="words" returnKeyType="next" /></View>
+                  <View style={{ flex: 1 }}><TextField label="Bairro" value={bairro} onChangeText={setBairro} placeholder="Opcional" autoCapitalize="words" returnKeyType="search" onSubmitEditing={search} /></View>
+                </View>
+                <Button label={running ? 'Buscando…' : 'Buscar'} arrow loading={searching || !!running} disabled={!!running || noQuota} onPress={search} />
+              </>
+            )}
             <ErrorText>{formErr}</ErrorText>
-            {status ? <T v="small" c={last?.status === 'error' && !running ? 'danger' : 'muted'}>{status}</T> : null}
+            <LimitNote k="buscas" />
+            {status && !(last?.pedido && !running && last.status !== 'error') ? <T v="small" c={last?.status === 'error' && !running ? 'danger' : 'muted'}>{status}</T> : null}
             {last?.pedido && !running && last.status !== 'error' ? (
               <View style={{ gap: 4 }}>
+                <T v="small" c="muted">{status}</T>
                 <T v="small" c="muted">Ramos: {last.nicho}{last.criterios?.length ? `. Procurei: ${last.criterios.join('; ')}` : ''}</T>
                 {last.avisos?.map((a) => <T key={a} v="small" c="goldDeep">{a}</T>)}
               </View>
             ) : null}
             {!wide && current ? <Button label="Fechar" variant="ghost" small onPress={() => { setForm(false); setFormErr(''); }} /> : null}
           </Card>}
+          {fresh ? (
+            <View style={{ gap: wide ? 18 : 12 }}>
+              <SectionTitle>Comece por um ramo</SectionTitle>
+              {wide ? <View style={{ flexDirection: 'row', gap: 16 }}>{NICHES.map((n) => <View key={n.key} style={{ flex: 1, minWidth: 0 }}><NicheTile n={n} onPress={() => pickNiche(n)} /></View>)}</View>
+                : <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16, flexGrow: 0 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}>{NICHES.map((n) => <View key={n.key} style={{ width: 156 }}><NicheTile n={n} onPress={() => pickNiche(n)} /></View>)}</ScrollView>}
+            </View>
+          ) : null}
 
           <View style={{ gap: 12 }}>
             {data.prospects.length > 0 && <Chips>{chips.map(([k, label]) => <Chip key={k} label={`${label} (${count(scoped, k)})`} on={filter === k} onPress={() => { setFilter(k); setLimit(PAGE); }} />)}</Chips>}
             {current?.pedido && current.status !== 'error' && data.prospects.some((p) => p.searchId !== current.id) ? <Check checked={onlyLast} onChange={(v) => { setOnlyLast(v); setLimit(PAGE); }} label="Só as empresas da última busca" /> : null}
             {scoped.length > 20 && <TextField label="Filtrar pelo nome" value={q} onChangeText={setQ} placeholder="Nome ou bairro" autoCorrect={false} />}
-            {!list.length && (wide || !editing || data.prospects.length > 0) ? <Empty title={running ? 'Procurando empresas' : data.prospects.length ? 'Nenhuma empresa neste filtro' : 'Conte quem você procura'} text={running ? 'Isso pode levar um ou dois minutos.' : data.prospects.length ? 'Troque o filtro para ver as outras.' : 'Escreva do seu jeito. O Radar busca as empresas, confere cada uma e mostra o motivo.'} /> : null}
-            <View style={wide ? { flexDirection: 'row', flexWrap: 'wrap', gap: 16 } : { gap: 12 }}>
+            {!list.length && !fresh && (wide || !editing || data.prospects.length > 0) ? <Empty title={running ? 'Procurando empresas' : data.prospects.length ? 'Nenhuma empresa neste filtro' : 'Conte quem você procura'} text={running ? 'Isso pode levar um ou dois minutos.' : data.prospects.length ? 'Troque o filtro para ver as outras.' : 'Escreva do seu jeito. O Radar busca as empresas, confere cada uma e mostra o motivo.'} /> : null}
+            <View style={wide ? { flexDirection: 'row', flexWrap: 'wrap', gap: 18 } : { gap: 12 }}>
               {shown.map((p, i) => (
-                <View key={p.id} style={wide ? { flexBasis: '48%', flexGrow: 1, minWidth: 380 } : undefined}>
-                  <ProspectCard p={p} i={i} busy={busyId === p.id}
+                <View key={p.id} style={wide ? { width: cols === 3 ? '32.3%' : '48.7%' } : undefined}>
+                  <ProspectCard p={p} i={i} busy={busyId === p.id} wide={wide}
                     onStudy={() => study(p)}
                     onDiscard={() => act(p, () => remote.prospectUpdate(p.id, { status: 'descartado' }), 'Empresa descartada.')} />
                 </View>

@@ -59,8 +59,9 @@ export function Tap({ style, scale = 0.96, disabled, onPressIn, onPressOut, hitS
 
 // ---------- botões: mesmo formato em todas as telas ----------
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'gold';
-export function Button({ label, onPress, variant = 'primary', disabled, loading, full = true, small, icon, hint }: {
-  label: string; onPress?: () => void; variant?: Variant; disabled?: boolean; loading?: boolean; full?: boolean; small?: boolean; icon?: IconName; hint?: string;
+// arrow: a ação principal da tela leva um círculo com seta no fim.
+export function Button({ label, onPress, variant = 'primary', disabled, loading, full = true, small, icon, hint, arrow }: {
+  label: string; onPress?: () => void; variant?: Variant; disabled?: boolean; loading?: boolean; full?: boolean; small?: boolean; icon?: IconName; hint?: string; arrow?: boolean;
 }) {
   useTheme();
   const [down, setDown] = useState(false);
@@ -71,12 +72,17 @@ export function Button({ label, onPress, variant = 'primary', disabled, loading,
     <Tap
       accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: !!off, busy: !!loading }}
       disabled={off} onPress={onPress} onPressIn={() => setDown(true)} onPressOut={() => setDown(false)}
-      style={[s.btn, small && s.btnSmall, !full && { alignSelf: 'flex-start' }, { backgroundColor: bg, borderColor: variant === 'secondary' ? color.line : bg }, off && { opacity: 0.45 }]}
+      style={[s.btn, small && s.btnSmall, arrow && { paddingRight: 6, justifyContent: full ? 'space-between' as const : 'center' as const, gap: 14 }, !full && { alignSelf: 'flex-start' }, { backgroundColor: bg, borderColor: variant === 'secondary' ? color.line : bg }, off && { opacity: 0.45 }]}
     >
       {icon && <Icon name={icon} size={18} c={fg} />}
       <T v="label" c={fg} style={{ fontSize: small ? 14 : 16 }}>{label}</T>
+      {arrow ? <ArrowDot size={small ? 32 : 36} bg={variant === 'gold' ? '#0A2A40' : variant === 'primary' ? color.onPrimary : color.primary} fg={variant === 'gold' ? '#FFFFFF' : variant === 'primary' ? color.primary : color.onPrimary} /> : null}
     </Tap>
   );
+}
+/** Círculo com a seta que acompanha as ações. */
+export function ArrowDot({ size = 36, bg, fg }: { size?: number; bg: string; fg: string }) {
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}><Icon name="arrow-up-right" size={size * 0.5} tint={fg} /></View>;
 }
 
 // ---------- campos ----------
@@ -102,6 +108,23 @@ export const TextField = forwardRef<InputRef, FieldProps>(function TextField({ l
       </View>
       {error ? <T v="small" c="danger" role="alert" accessibilityLiveRegion="polite">{error}</T> : hint ? <T v="small" c="muted">{hint}</T> : null}
     </View>
+  );
+});
+
+/** Campo dentro de uma barra: rótulo pequeno em cima e o texto embaixo, sem moldura própria. */
+export const SlotField = forwardRef<InputRef, TextInputProps & { label: string; big?: boolean }>(function SlotField({ label, big, style, onFocus, onBlur, ...p }, ref) {
+  useTheme();
+  const [focus, setFocus] = useState(false);
+  const input = useRef<InputRef>(null);
+  useImperativeHandle(ref, () => input.current as InputRef, []);
+  useAutofillSync(input, p.value, p.onChangeText);
+  return (
+    <Pressable accessible={false} onPress={() => input.current?.focus()} style={{ flex: 1, minWidth: 0, justifyContent: 'center', gap: big ? 8 : 1, borderRadius: 20, paddingHorizontal: big ? 0 : 18, paddingVertical: big ? 0 : 10, backgroundColor: focus && !big ? color.bg : 'transparent', cursor: 'text' } as unknown as ViewStyle}>
+      <T v="small" c="muted" style={{ fontFamily: font.medium, fontSize: big ? 14 : 12.5, lineHeight: 17 }}>{label}</T>
+      <TextInput ref={input} {...p} accessibilityLabel={label} placeholderTextColor={color.placeholder} selectionColor={color.primary} cursorColor={color.primary}
+        onFocus={(e) => { setFocus(true); onFocus?.(e); }} onBlur={(e) => { setFocus(false); onBlur?.(e); }}
+        style={[{ minWidth: 0, padding: 0, color: color.ink, fontFamily: font.medium, fontSize: big ? 32 : 16, lineHeight: big ? 38 : 22, minHeight: big ? 40 : 24, letterSpacing: big ? -1.2 : -0.2 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null, style]} />
+    </Pressable>
   );
 });
 
@@ -214,13 +237,13 @@ export function Card({ children, style, pad, hover, glow }: { children: ReactNod
   const h = useSharedValue(0);
   const dark = getScheme() === 'dark';
   // valores simples, lidos aqui: o `color` é um objeto mutado e a thread de animação guardaria uma cópia antiga dele
-  const from = glow === 'gold' ? 'rgba(232,184,76,0.28)' : color.line, to = glow === 'gold' ? 'rgba(232,184,76,0.55)' : color.borderHover;
+  const from = glow === 'gold' ? 'rgba(232,184,76,0.28)' : dark ? color.line : color.bg, to = glow === 'gold' ? 'rgba(232,184,76,0.55)' : color.borderHover;
   const a = useAnimatedStyle(() => ({ transform: [{ translateY: -2 * h.get() }], borderColor: interpolateColor(h.get(), [0, 1], [from, to]) }), [from, to]);
   const base: ViewStyle = {
-    backgroundColor: color.bg, borderRadius: wide ? radius.lg : 14, borderWidth: 1, borderColor: from, padding: pad ?? (wide ? 24 : 14),
+    backgroundColor: color.bg, borderRadius: wide ? radius.xl : 20, borderWidth: 1, borderColor: from, padding: pad ?? (wide ? 26 : 16),
     ...(dark ? { borderTopColor: glow === 'gold' ? 'rgba(232,184,76,0.45)' : '#28395A' } : null),
     ...(Platform.OS === 'web'
-      ? ({ boxShadow: dark ? (glow === 'gold' ? '0 24px 60px -28px rgba(232,184,76,0.35), 0 1px 0 0 rgba(255,255,255,0.02) inset' : '0 18px 40px -24px rgba(0,0,0,0.65)') : '0 2px 8px rgba(10,42,64,0.05)' } as object)
+      ? ({ boxShadow: dark ? (glow === 'gold' ? '0 24px 60px -28px rgba(232,184,76,0.35), 0 1px 0 0 rgba(255,255,255,0.02) inset' : '0 18px 40px -24px rgba(0,0,0,0.65)') : '0 1px 2px rgba(10,42,64,0.04), 0 12px 32px -20px rgba(10,42,64,0.18)' } as object)
       : { shadowColor: '#000', shadowOpacity: dark ? 0.35 : 0.05, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 3 }),
   };
   if (!hover) return <View style={[base, style]}>{children}</View>;
@@ -281,15 +304,15 @@ export function Toast({ toast, onDismiss, bottom }: { toast: ToastData; onDismis
 export { FadeIn };
 
 const s = themed(() => StyleSheet.create({
-  btn: { minHeight: TOUCH, paddingHorizontal: 20, borderRadius: radius.md, borderWidth: 1, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
-  btnSmall: { minHeight: 44, paddingHorizontal: 16 },
-  input: { minHeight: TOUCH, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.subtle, flexDirection: 'row', alignItems: 'center', paddingLeft: 14 },
+  btn: { minHeight: TOUCH, paddingHorizontal: 22, borderRadius: radius.pill, borderWidth: 1, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
+  btnSmall: { minHeight: 44, paddingHorizontal: 18 },
+  input: { minHeight: TOUCH + 4, borderRadius: 16, borderWidth: 1.5, borderColor: color.subtle, backgroundColor: color.subtle, flexDirection: 'row', alignItems: 'center', paddingLeft: 16 },
   inputText: { minWidth: 0, flex: 1, minHeight: TOUCH - 3, paddingRight: 14, fontSize: 16, lineHeight: 22, color: color.ink, fontFamily: font.medium, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
   eye: { width: TOUCH, height: TOUCH - 3, alignItems: 'center', justifyContent: 'center' },
-  seg: { flexDirection: 'row', backgroundColor: color.subtle, borderRadius: radius.md, padding: 3, gap: 2 },
-  segItem: { flex: 1, minHeight: 42, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  segOn: { backgroundColor: color.soft, borderWidth: StyleSheet.hairlineWidth, borderColor: color.borderHover },
-  chip: { minHeight: COMPACT ? 34 : 38, paddingHorizontal: COMPACT ? 12 : 14, borderRadius: radius.pill, borderWidth: 1, borderColor: color.line, backgroundColor: color.bg, justifyContent: 'center' },
+  seg: { flexDirection: 'row', backgroundColor: color.fill, borderRadius: radius.pill, padding: 4, gap: 2 },
+  segItem: { flex: 1, minHeight: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  segOn: { backgroundColor: getScheme() === 'dark' ? color.soft : color.bg, ...(Platform.OS === 'web' ? ({ boxShadow: '0 1px 3px rgba(10,42,64,0.14)' } as object) : { elevation: 1 }) },
+  chip: { maxWidth: '100%', paddingVertical: 4, minHeight: COMPACT ? 36 : 40, paddingHorizontal: COMPACT ? 14 : 16, borderRadius: radius.pill, borderWidth: 1, borderColor: color.line, backgroundColor: color.bg, justifyContent: 'center' },
   box: { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: color.muted, alignItems: 'center', justifyContent: 'center' },
   toast: { width: '100%', maxWidth: 480, flexDirection: 'row', alignItems: 'center', backgroundColor: color.toast, borderRadius: radius.md, paddingLeft: 12, paddingRight: 4, minHeight: 52, shadowColor: '#0A2A40', shadowOpacity: 0.25, shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
   toastBtn: { minWidth: 44, minHeight: 44, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },

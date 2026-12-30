@@ -9,7 +9,8 @@ export const COMPACT = Dimensions.get('window').width < 600;
 
 const light = {
   bg: '#FFFFFF', // superfícies: cartões, campos
-  subtle: '#F4F8FB', // fundo de campos e áreas de apoio
+  subtle: '#EFF3F6', // fundo de campos e áreas de apoio
+  fill: '#E6ECF0', // trilho das abas e faixas de apoio
   line: '#DCE7EF',
   ink: '#0A2A40',
   muted: '#4F6B80', // 5,6:1 sobre branco
@@ -25,7 +26,7 @@ const light = {
   danger: '#B3261E',
   dangerSoft: '#FBE4E2',
   white: '#FFFFFF', // branco literal (ex.: fundo do QR code)
-  page: '#F2F6F9', // fundo do painel (os cartões ficam sobre ele)
+  page: '#F4F6F7', // fundo do painel (os cartões ficam sobre ele)
   navy: '#0A2A40', // menu lateral, barra do celular, painel de marca
   navySoft: 'rgba(255,255,255,0.09)',
   onNavy: '#FFFFFF',
@@ -42,6 +43,7 @@ const light = {
 const dark: typeof light = {
   bg: '#0D1729', // superfícies: cartões, campos
   subtle: '#14203A', // áreas de apoio dentro do cartão
+  fill: '#0A1222', // trilho das abas e faixas de apoio
   line: '#1E2C48',
   ink: '#EAF0FA',
   muted: '#8E9BB6', // 6,3:1 sobre a superfície
@@ -90,7 +92,7 @@ export function themed<T extends object>(make: () => T): T {
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export const radius = { sm: 8, md: 12, lg: 18, xl: 24, pill: 999 } as const;
 export const TOUCH = COMPACT ? 44 : 48; // alvo mínimo (44 pt iOS, 48 dp Android)
-export const TABBAR = 56;
+export const TABBAR = 66; // barra flutuante do celular
 
 // Fonte: Instrument Sans em tudo. Carregadas no _layout raiz.
 export const font = {
@@ -104,7 +106,7 @@ export const type = COMPACT ? {
   body: { fontSize: 15, lineHeight: 22, fontFamily: font.regular },
   label: { fontSize: 13.5, lineHeight: 18, fontFamily: font.semibold },
   title: { fontSize: 16.5, lineHeight: 22, fontFamily: font.semibold, letterSpacing: -0.2 },
-  display: { fontSize: 25, lineHeight: 30, fontFamily: font.semibold, letterSpacing: -0.8 },
+  display: { fontSize: 27, lineHeight: 31, fontFamily: font.medium, letterSpacing: -1.1 },
   money: { fontSize: 20, lineHeight: 25, fontFamily: font.semibold, letterSpacing: -0.6 },
   hero: { fontSize: 36, lineHeight: 42, fontFamily: font.semibold, letterSpacing: -1.1 },
 } as const : {
@@ -113,7 +115,7 @@ export const type = COMPACT ? {
   body: { fontSize: 16, lineHeight: 24, fontFamily: font.regular },
   label: { fontSize: 14, lineHeight: 20, fontFamily: font.semibold },
   title: { fontSize: 19, lineHeight: 26, fontFamily: font.semibold, letterSpacing: -0.2 },
-  display: { fontSize: 34, lineHeight: 40, fontFamily: font.semibold, letterSpacing: -1.0 },
+  display: { fontSize: 42, lineHeight: 46, fontFamily: font.medium, letterSpacing: -1.8 },
   money: { fontSize: 27, lineHeight: 32, fontFamily: font.semibold, letterSpacing: -0.8 },
   hero: { fontSize: 58, lineHeight: 63, fontFamily: font.semibold, letterSpacing: -1.7 },
 } as const;
